@@ -3,8 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"],
-    "rootDir": "./src",
-    "outDir": "./dist"
+    // Сборку делает tsup, а tsc здесь нужен только для проверки типов,
+    // поэтому rootDir не задаём: иначе prisma/seed.ts в него не помещается.
+    "noEmit": true
   },
   "include": ["src", "prisma"]
 }

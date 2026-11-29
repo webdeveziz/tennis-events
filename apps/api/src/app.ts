@@ -10,6 +10,7 @@ import { env } from './config/env.js'
 import { logger } from './lib/logger.js'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { prisma } from './db/prisma.js'
+import { authRoutes } from './modules/auth/index.js'
 
 /**
  * Сборка Express-приложения.
@@ -88,8 +89,9 @@ export const createApp = () => {
     res.json({ status: 'ok', uptime: process.uptime() })
   })
 
-  // Сюда будут подключаться модули:
-  // app.use('/api/auth', authRoutes)
+  app.use('/api/auth', authRoutes)
+
+  // Сюда будут подключаться остальные модули:
   // app.use('/api/events', eventRoutes)
   // app.use('/api/bookings', bookingRoutes)
   // app.use('/api/payments', paymentRoutes)

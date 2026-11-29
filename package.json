@@ -11,6 +11,10 @@
   "engines": {
     "node": ">=22"
   },
+  "//resolutions": "tsup просит esbuild ^0.27, vite допускает и 0.28 — без этой строки yarn ставит две копии esbuild, а следом и две копии vite. TypeScript считает типы из разных копий несовместимыми, и проверка типов на фронте падает.",
+  "resolutions": {
+    "esbuild": "^0.27.0"
+  },
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"yarn dev:api\" \"yarn dev:web\"",
     "dev:api": "yarn workspace @tennis/api dev",
@@ -24,8 +28,17 @@
     "db:seed": "yarn workspace @tennis/api db:seed",
     "db:studio": "yarn workspace @tennis/api db:studio"
   },
+  "//devDependencies": "vite и vitest объявлены здесь не потому, что корень их импортирует, а потому что иначе yarn 1 кладёт по копии в каждый воркспейс. Две копии vite — это два разных набора типов, и проверка типов на фронте падает на собственном vite.config.ts.",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "concurrently": "^9.1.2",
-    "prettier": "^3.7.3"
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "prettier": "^3.7.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^7.2.5",
+    "vitest": "^3.2.4"
   }
 }

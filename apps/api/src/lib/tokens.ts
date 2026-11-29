@@ -76,3 +76,23 @@ export const refreshTokenExpiry = (): Date =>
 
 /** Имя куки с refresh-токеном. */
 export const REFRESH_COOKIE = 'te_refresh'
+
+/**
+ * Время жизни access-токена в СЕКУНДАХ.
+ *
+ * В env оно задано в человеческом виде ('15m'), потому что так его читает
+ * jose. Клиенту же в ответе нужно число: по нему фронтенд понимает, когда
+ * пора сходить за новым токеном, не дожидаясь первой же 401-й.
+ */
+const parseTtlSeconds = (ttl: string): number => {
+  const match = /^(\d+)([smhd])$/.exec(ttl.trim())
+  if (!match) return 900
+
+  const amount = Number(match[1])
+  const unit = match[2] as 's' | 'm' | 'h' | 'd'
+  const multiplier = { s: 1, m: 60, h: 3600, d: 86400 }[unit]
+
+  return amount * multiplier
+}
+
+export const ACCESS_TOKEN_TTL_SECONDS = parseTtlSeconds(env.ACCESS_TOKEN_TTL)
