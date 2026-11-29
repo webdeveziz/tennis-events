@@ -28,7 +28,7 @@ export const registerSchema = z.object({
     .trim()
     .min(2, 'Имя не короче 2 символов')
     .max(80, 'Имя не длиннее 80 символов'),
-  level: z.enum(PLAYER_LEVELS).default('beginner'),
+  level: z.enum(PLAYER_LEVELS, { error: 'Выберите свой уровень' }).default('beginner'),
 })
 
 export const loginSchema = z.object({
@@ -52,7 +52,7 @@ export const updateProfileSchema = z.object({
     .trim()
     .regex(/^\+?\d{10,15}$/, 'Телефон в формате +79991234567')
     .optional(),
-  level: z.enum(PLAYER_LEVELS).optional(),
+  level: z.enum(PLAYER_LEVELS, { error: 'Выберите свой уровень' }).optional(),
 })
 
 export type RegisterInput = z.infer<typeof registerSchema>

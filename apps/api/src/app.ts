@@ -11,6 +11,7 @@ import { logger } from './lib/logger.js'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { prisma } from './db/prisma.js'
 import { authRoutes } from './modules/auth/index.js'
+import { eventRoutes } from './modules/events/index.js'
 
 /**
  * Сборка Express-приложения.
@@ -90,9 +91,9 @@ export const createApp = () => {
   })
 
   app.use('/api/auth', authRoutes)
+  app.use('/api/events', eventRoutes)
 
   // Сюда будут подключаться остальные модули:
-  // app.use('/api/events', eventRoutes)
   // app.use('/api/bookings', bookingRoutes)
   // app.use('/api/payments', paymentRoutes)
 

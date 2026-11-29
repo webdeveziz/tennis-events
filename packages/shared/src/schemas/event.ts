@@ -41,9 +41,9 @@ const eventFieldsSchema = z.object({
     .min(0)
     .max(10_000_00, 'Не больше 10 000 ₽'),
   maxPlayers: z.number().int().min(2, 'Минимум два участника').max(64),
-  level: z.enum(PLAYER_LEVELS),
-  format: z.enum(EVENT_FORMATS),
-  status: z.enum(['draft', 'published']).default('published'),
+  level: z.enum(PLAYER_LEVELS, { error: 'Выберите уровень игроков' }),
+  format: z.enum(EVENT_FORMATS, { error: 'Выберите формат события' }),
+  status: z.enum(['draft', 'published'], { error: 'Статус может быть только черновиком или публикацией' }).default('published'),
 })
 
 /** Событие в прошлом создать нельзя. */
@@ -68,9 +68,9 @@ export const updateEventSchema = eventFieldsSchema
 
 export const eventFiltersSchema = z.object({
   search: z.string().trim().max(120).optional(),
-  level: z.enum(PLAYER_LEVELS).optional(),
-  format: z.enum(EVENT_FORMATS).optional(),
-  status: z.enum(EVENT_STATUSES).optional(),
+  level: z.enum(PLAYER_LEVELS, { error: 'Неизвестный уровень' }).optional(),
+  format: z.enum(EVENT_FORMATS, { error: 'Неизвестный формат' }).optional(),
+  status: z.enum(EVENT_STATUSES, { error: 'Неизвестный статус' }).optional(),
   priceMin: z.coerce.number().int().min(0).optional(),
   priceMax: z.coerce.number().int().min(0).optional(),
   /** Только события, начинающиеся не раньше этого момента. */
@@ -87,7 +87,11 @@ export const eventFiltersSchema = z.object({
     .optional(),
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(60).default(12),
-  sort: z.enum(['startsAt', 'price', 'popularity']).default('startsAt'),
+  sort: z
+    .enum(['startsAt', 'price', 'popularity'], {
+      error: 'Сортировка бывает по дате, цене или популярности',
+    })
+    .default('startsAt'),
 })
 
 export type CreateEventInput = z.infer<typeof createEventSchema>
