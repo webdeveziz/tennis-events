@@ -1,0 +1,339 @@
+import type { Prisma } from '@prisma/client'
+import type {
+  BookingDto,
+  BookingFilters,
+  BookingStatus,
+  CancelBookingInput,
+  CreateBookingInput,
+  EventBookingDto,
+  Paginated,
+} from '@tennis/shared'
+import { RELEASED_STATUSES, SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
+import { logger } from '../../lib/logger.js'
+import type { Actor } from '../../types/actor.js'
+import { isOwnerOrAdmin } from '../../types/actor.js'
+import * as repo from './bookings.repository.js'
+import type { BookingWithEvent, EventRow } from './dto/booking.dto.js'
+import { buildWaitlistPositions, toBookingDto, toEventBookingDto } from './dto/booking.dto.js'
+
+/**
+ * Логика домена броней.
+ *
+ * Жизненный цикл брони:
+ *
+ *   нет брони ──записаться──▶ pending      (место было)
+ *             └─записаться──▶ waitlisted   (мест не было)
+ *
+ *   pending ──оплата──▶ paid ──возврат──▶ refunded
+ *   pending | waitlisted | paid ──отмена──▶ cancelled
+ *
+ *   cancelled | refunded ──записаться снова──▶ pending | waitlisted
+ *
+ * Последняя стрелка важна: в базе на пару «событие + игрок» стоит
+ * `@@unique`, поэтому повторная запись не создаёт вторую строку, а
+ * оживляет старую. Иначе история отмен размножалась бы строками.
+ */
+
+/** Статусы, при которых бронь действует и повторно записаться нельзя. */
+const isActive = (status: BookingStatus): boolean => !RELEASED_STATUSES.includes(status)
+
+/** Занимает ли бронь место. */
+const holdsSeat = (status: BookingStatus): boolean => SEAT_HOLDING_STATUSES.includes(status)
+
+/**
+ * Можно ли вообще записываться на это событие.
+ *
+ * Порядок проверок не случаен: сначала видимость, потом состояние.
+ * Черновик и отменённое событие чужому отдаются как «не найдено» — тем
+ * же ответом, что и несуществующее. Если отвечать «нельзя», перебором
+ * по идентификаторам можно узнать, какие черновики существуют.
+ */
+const assertBookable = (event: EventRow, actor: Actor): void => {
+  const hidden = event.status === 'draft' || event.status === 'cancelled'
+  if (hidden && !isOwnerOrAdmin(event.organizerId, actor)) {
+    throw new NotFoundError('Событие не найдено')
+  }
+
+  if (event.status === 'draft') throw new ConflictError('Событие ещё не опубликовано')
+  if (event.status === 'cancelled') throw new ConflictError('Событие отменено')
+  if (event.status === 'completed') throw new ConflictError('Событие уже прошло')
+
+  if (event.startsAt.getTime() <= Date.now()) {
+    throw new ConflictError('Событие уже началось, записаться нельзя')
+  }
+}
+
+/**
+ * Запись на событие.
+ *
+ * Вся работа идёт внутри одной транзакции, и первым делом событие берётся
+ * на блокировку — см. комментарий к `lockEvent` в репозитории. Коротко:
+ * без блокировки два одновременных запроса оба увидят свободное место и
+ * оба запишутся на него.
+ *
+ * Правило «мест нет → отказ» здесь не используется. Если мест нет, игрок
+ * встаёт в лист ожидания: как только кто-то отменит бронь, первый в
+ * очереди получит место автоматически. Для события на восемь человек, где
+ * отмены — обычное дело, это важнее отказа.
+ */
+export const create = async (input: CreateBookingInput, actor: Actor): Promise<BookingDto> => {
+  const bookingId = await repo.transaction(async (tx) => {
+    const exists = await repo.lockEvent(tx, input.eventId)
+    if (!exists) throw new NotFoundError('Событие не найдено')
+
+    const event = await repo.findEvent(tx, input.eventId)
+    if (!event) throw new NotFoundError('Событие не найдено')
+
+    assertBookable(event, actor)
+
+    /**
+     * Организатор записаться на своё событие может: в любительском
+     * теннисе он обычно играет сам и занимает одно из мест.
+     */
+    const existing = await repo.findBookingOfUser(tx, event.id, actor.id)
+    if (existing && isActive(existing.status)) {
+      throw new ConflictError(
+        existing.status === 'waitlisted'
+          ? 'Вы уже в листе ожидания этого события'
+          : 'Вы уже записаны на это событие',
+      )
+    }
+
+    /**
+     * Места пересчитываются ВНУТРИ блокировки. Посчитать их до неё —
+     * значит вернуться ровно к той ошибке, от которой блокировка и
+     * защищает.
+     */
+    const taken = await repo.countHeldSeats(tx, event.id)
+    const status: BookingStatus = taken < event.maxPlayers ? 'pending' : 'waitlisted'
+
+    if (existing) {
+      const revived = await repo.updateBooking(tx, existing.id, {
+        status,
+        notes: input.notes ?? null,
+        cancelledAt: null,
+        cancelledReason: null,
+        /**
+         * Дата записи сбрасывается намеренно. Очередь ожидания строится
+         * по ней, и без сброса человек, отменивший бронь месяц назад и
+         * записавшийся снова сегодня, встал бы впереди тех, кто ждёт
+         * с прошлой недели.
+         */
+        createdAt: new Date(),
+      })
+
+      return revived.id
+    }
+
+    const created = await repo.createBooking(tx, {
+      event: { connect: { id: event.id } },
+      user: { connect: { id: actor.id } },
+      status,
+      notes: input.notes ?? null,
+    })
+
+    return created.id
+  })
+
+  // TODO: когда появится модуль платежей — у брони в статусе pending должен
+  // быть срок на оплату, по истечении которого место возвращается в общий
+  // пул, а первый в очереди ожидания получает его. Сейчас неоплаченная
+  // бронь держит место бессрочно.
+
+  return getById(bookingId, actor)
+}
+
+/**
+ * Отмена брони.
+ *
+ * Отменить может сам игрок, организатор события или администратор.
+ *
+ * Транзакция с блокировкой нужна и здесь, хотя места тут не занимаются,
+ * а освобождаются: освободившееся место сразу передаётся первому в
+ * очереди ожидания, и без блокировки его могли бы одновременно получить
+ * двое — первый в очереди и кто-то, кто в этот момент записывался.
+ */
+export const cancel = async (
+  id: string,
+  input: CancelBookingInput,
+  actor: Actor,
+): Promise<BookingDto> => {
+  const booking = await requireVisibleBooking(id, actor)
+
+  if (!canCancel(booking, actor)) {
+    throw new ForbiddenError('Отменить бронь может только её владелец или организатор события')
+  }
+
+  /**
+   * После начала события бронь уже история: места не вернуть, деньги
+   * возвращаются по другим правилам. Администратору оставлена
+   * возможность поправить данные вручную — он разбирает спорные случаи.
+   */
+  if (booking.event.startsAt.getTime() <= Date.now() && actor.role !== 'admin') {
+    throw new ConflictError('Событие уже началось, бронь не отменить')
+  }
+
+  await repo.transaction(async (tx) => {
+    await repo.lockEvent(tx, booking.eventId)
+
+    /**
+     * Бронь перечитывается внутри блокировки. Между проверкой доступа
+     * выше и этой строкой её мог отменить кто-то другой — например,
+     * организатор в соседней вкладке.
+     */
+    const fresh = await repo.findBookingOfUser(tx, booking.eventId, booking.userId)
+    if (!fresh) throw new NotFoundError('Бронь не найдена')
+    if (!isActive(fresh.status)) throw new ConflictError('Бронь уже отменена')
+
+    const freedSeat = holdsSeat(fresh.status)
+
+    await repo.updateBooking(tx, fresh.id, {
+      status: 'cancelled',
+      cancelledAt: new Date(),
+      cancelledReason: input.reason ?? null,
+    })
+
+    // TODO: оплаченную бронь мало отменить — деньги надо вернуть.
+    // Появится вместе с модулем платежей: статус refunded ставит вебхук
+    // провайдера после подтверждения возврата, а не этот код.
+    if (fresh.status === 'paid') {
+      logger.warn(
+        { bookingId: fresh.id, eventId: fresh.eventId },
+        'Отменена оплаченная бронь — возврат средств пока не реализован',
+      )
+    }
+
+    if (!freedSeat) return
+
+    const next = await repo.findFirstWaitlisted(tx, booking.eventId)
+    if (!next) return
+
+    await repo.updateBooking(tx, next.id, { status: 'pending' })
+    logger.info(
+      { bookingId: next.id, eventId: booking.eventId },
+      'Место освободилось, первый в очереди переведён в оплату',
+    )
+
+    // TODO: письмо игроку о том, что место освободилось и его нужно
+    // оплатить. Появится вместе с модулем уведомлений.
+  })
+
+  return getById(id, actor)
+}
+
+/**
+ * Отмена всех броней события. Зовётся из домена событий, когда организатор
+ * отменяет само событие: оставлять людей записанными на то, чего не будет,
+ * нельзя.
+ *
+ * Блокировка здесь не нужна: это один запрос UPDATE, база выполняет его
+ * атомарно сама. Новые брони на отменённое событие не пройдут проверку в
+ * `assertBookable`.
+ */
+export const cancelAllForEvent = async (eventId: string): Promise<number> => {
+  const count = await repo.cancelActiveBookingsOfEvent(eventId, 'Организатор отменил событие')
+
+  if (count > 0) {
+    logger.info({ eventId, count }, 'Брони отменены вместе с событием')
+  }
+
+  return count
+}
+
+/** Бронь видит её владелец, организатор события и администратор. */
+const canSee = (booking: BookingWithEvent, actor: Actor): boolean =>
+  actor.role === 'admin' ||
+  booking.userId === actor.id ||
+  booking.event.organizerId === actor.id
+
+const canCancel = canSee
+
+const requireVisibleBooking = async (
+  id: string,
+  actor: Actor,
+): Promise<BookingWithEvent> => {
+  const booking = await repo.findBookingById(id)
+  if (!booking) throw new NotFoundError('Бронь не найдена')
+
+  /** Чужую бронь прячем за «не найдено», а не за «нельзя»: см. события. */
+  if (!canSee(booking, actor)) throw new NotFoundError('Бронь не найдена')
+
+  return booking
+}
+
+export const getById = async (id: string, actor: Actor): Promise<BookingDto> => {
+  const booking = await requireVisibleBooking(id, actor)
+
+  if (booking.status !== 'waitlisted') return toBookingDto(booking, null)
+
+  const positions = buildWaitlistPositions(await repo.findWaitlistOrder([booking.eventId]))
+
+  return toBookingDto(booking, positions.get(booking.id) ?? null)
+}
+
+/** Свои брони. Чужие через этот метод не достать: userId берётся из токена. */
+export const listMine = async (
+  filters: BookingFilters,
+  actor: Actor,
+): Promise<Paginated<BookingDto>> => {
+  const where: Prisma.BookingWhereInput = { userId: actor.id }
+
+  if (filters.status) where.status = filters.status
+  if (filters.upcoming) where.event = { startsAt: { gte: new Date() } }
+
+  const { items, total } = await repo.findBookingsOfUser({
+    where,
+    skip: (filters.page - 1) * filters.perPage,
+    take: filters.perPage,
+  })
+
+  const positions = await waitlistPositionsFor(items)
+
+  return {
+    items: items.map((booking) => toBookingDto(booking, positions.get(booking.id) ?? null)),
+    page: filters.page,
+    perPage: filters.perPage,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / filters.perPage)),
+  }
+}
+
+/**
+ * Номера в очереди для целой страницы броней — одним запросом.
+ * Если ждущих на странице нет, запроса не будет вовсе.
+ */
+const waitlistPositionsFor = async (bookings: BookingWithEvent[]): Promise<Map<string, number>> => {
+  const eventIds = [
+    ...new Set(bookings.filter((b) => b.status === 'waitlisted').map((b) => b.eventId)),
+  ]
+
+  if (eventIds.length === 0) return new Map()
+
+  return buildWaitlistPositions(await repo.findWaitlistOrder(eventIds))
+}
+
+/**
+ * Список записавшихся на событие — для организатора.
+ *
+ * Здесь, в отличие от карточки события, отдаются телефоны: организатору
+ * надо с кем-то связаться, если корт перенесли. Поэтому доступ строгий.
+ */
+export const listForEvent = async (
+  eventId: string,
+  actor: Actor,
+): Promise<EventBookingDto[]> => {
+  const event = await repo.findEventById(eventId)
+  if (!event) throw new NotFoundError('Событие не найдено')
+
+  if (!isOwnerOrAdmin(event.organizerId, actor)) {
+    throw new ForbiddenError('Список записавшихся виден только организатору события')
+  }
+
+  const bookings = await repo.findBookingsOfEvent(eventId)
+  const positions = buildWaitlistPositions(
+    bookings.filter((booking) => booking.status === 'waitlisted'),
+  )
+
+  return bookings.map((booking) => toEventBookingDto(booking, positions.get(booking.id) ?? null))
+}

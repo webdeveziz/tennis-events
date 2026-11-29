@@ -1,0 +1,208 @@
+import type { Prisma } from '@prisma/client'
+import { SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import { prisma } from '../../db/prisma.js'
+import type {
+  BookingRow,
+  BookingWithEvent,
+  BookingWithUser,
+  EventRow,
+} from './dto/booking.dto.js'
+
+/**
+ * Доступ к данным домена броней.
+ *
+ * Единственное место домена, где есть `prisma`. Бизнес-правил здесь нет:
+ * функции принимают готовые условия и возвращают строки.
+ *
+ * Отличие от репозитория событий: почти все функции первым аргументом
+ * принимают `tx`. Что это такое — объяснено ниже, у `transaction`.
+ */
+
+/** Брони, которые занимают место. */
+const holdingSeat = { status: { in: [...SEAT_HOLDING_STATUSES] } }
+
+/**
+ * Клиент внутри транзакции.
+ *
+ * Выглядит как обычный `prisma`, но все запросы, сделанные через него,
+ * попадают в одну транзакцию. Поэтому функции ниже принимают его
+ * аргументом: одна и та же функция работает и внутри транзакции, и
+ * снаружи — надо лишь передать нужный клиент.
+ */
+export type Tx = Prisma.TransactionClient
+
+/**
+ * Транзакция — несколько запросов, которые база выполняет как один.
+ * Либо применяется всё, либо не применяется ничего.
+ *
+ * Почему эта функция живёт в репозитории, хотя по правилам проекта
+ * транзакциями управляет сервис. Правило про `prisma.` только в
+ * репозитории важнее: здесь остаётся один вызов `$transaction`, а что
+ * именно внутри неё происходит и в каком порядке — решает сервис,
+ * передавая сюда свою функцию. Границу транзакции задаёт сервис, доступ
+ * к базе остаётся за репозиторием.
+ */
+export const transaction = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> => prisma.$transaction(fn)
+
+/**
+ * Взять событие на блокировку до конца транзакции.
+ *
+ * ЭТО САМОЕ ВАЖНОЕ МЕСТО МОДУЛЯ.
+ *
+ * Без блокировки запись на последнее место ломается так. Два игрока
+ * жмут «записаться» одновременно, сервер обрабатывает запросы в двух
+ * параллельных процессах:
+ *
+ *   процесс A: мест 8, занято 7 → можно
+ *   процесс B: мест 8, занято 7 → можно      (A ещё не успел записать)
+ *   процесс A: записал бронь                 → занято 8
+ *   процесс B: записал бронь                 → занято 9
+ *
+ * Оба посчитали места ДО того, как другой записался. Проверка прошла у
+ * обоих, и на 8 мест продано 9. Такие ошибки почти не ловятся вручную:
+ * чтобы воспроизвести, нужны два запроса в одну и ту же миллисекунду.
+ *
+ * `SELECT ... FOR UPDATE` закрывает это. Первая транзакция, добравшаяся
+ * до строки события, помечает её своей; вторая на этой же строке
+ * ОСТАНАВЛИВАЕТСЯ и ждёт, пока первая завершится. То есть пересчёт мест
+ * и запись брони для одного события выполняются строго по очереди.
+ *
+ * Блокируется именно событие, а не брони: брони на момент проверки ещё
+ * не существует, блокировать нечего. Событие — это общий ресурс, за
+ * который идёт гонка.
+ *
+ * Разные события друг друга не ждут: блокировка на строку, а не на
+ * таблицу.
+ *
+ * Пустой результат означает, что события нет.
+ */
+export const lockEvent = async (tx: Tx, eventId: string): Promise<boolean> => {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE
+  `
+
+  return rows.length > 0
+}
+
+export const findEvent = (tx: Tx, eventId: string): Promise<EventRow | null> =>
+  tx.event.findUnique({ where: { id: eventId } })
+
+/**
+ * То же самое, но без транзакции — для проверок, где блокировка не нужна.
+ * Отдельная функция, а не аргумент по умолчанию: так в коде сразу видно,
+ * идёт ли запрос под блокировкой.
+ */
+export const findEventById = (eventId: string): Promise<EventRow | null> =>
+  prisma.event.findUnique({ where: { id: eventId } })
+
+/** Сколько мест занято сейчас. Считается по броням, счётчика в таблице нет. */
+export const countHeldSeats = (tx: Tx, eventId: string): Promise<number> =>
+  tx.booking.count({ where: { eventId, ...holdingSeat } })
+
+export const findBookingOfUser = (
+  tx: Tx,
+  eventId: string,
+  userId: string,
+): Promise<BookingRow | null> =>
+  tx.booking.findUnique({ where: { eventId_userId: { eventId, userId } } })
+
+export const createBooking = (tx: Tx, data: Prisma.BookingCreateInput): Promise<BookingRow> =>
+  tx.booking.create({ data })
+
+export const updateBooking = (
+  tx: Tx,
+  id: string,
+  data: Prisma.BookingUpdateInput,
+): Promise<BookingRow> => tx.booking.update({ where: { id }, data })
+
+/** Первый в очереди ожидания. Очередь — по времени записи, без исключений. */
+export const findFirstWaitlisted = (tx: Tx, eventId: string): Promise<BookingRow | null> =>
+  tx.booking.findFirst({
+    where: { eventId, status: 'waitlisted' },
+    orderBy: { createdAt: 'asc' },
+  })
+
+/**
+ * Что всегда подтягивается вместе с бронью.
+ *
+ * Событие нужно целиком: бронь без события бесполезна в интерфейсе.
+ * `_count` с фильтром — занятые места, тем же запросом.
+ * Платёж берётся последний: их может быть несколько, если первая
+ * попытка оплаты не прошла.
+ */
+const bookingInclude = {
+  event: {
+    include: {
+      organizer: true,
+      _count: { select: { bookings: { where: holdingSeat } } },
+    },
+  },
+  payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+} satisfies Prisma.BookingInclude
+
+export const findBookingById = (id: string): Promise<BookingWithEvent | null> =>
+  prisma.booking.findUnique({ where: { id }, include: bookingInclude })
+
+export const findBookingsOfUser = async (params: {
+  where: Prisma.BookingWhereInput
+  skip: number
+  take: number
+}): Promise<{ items: BookingWithEvent[]; total: number }> => {
+  const [items, total] = await prisma.$transaction([
+    prisma.booking.findMany({
+      where: params.where,
+      orderBy: { createdAt: 'desc' },
+      skip: params.skip,
+      take: params.take,
+      include: bookingInclude,
+    }),
+    prisma.booking.count({ where: params.where }),
+  ])
+
+  return { items, total }
+}
+
+/** Все записавшиеся на событие — для организатора. */
+export const findBookingsOfEvent = (eventId: string): Promise<BookingWithUser[]> =>
+  prisma.booking.findMany({
+    where: { eventId },
+    orderBy: { createdAt: 'asc' },
+    include: { user: true },
+  })
+
+/**
+ * Очередь ожидания сразу по нескольким событиям.
+ *
+ * Нужна, чтобы показать «вы третий в очереди». Позицию можно было бы
+ * считать отдельным запросом на каждую бронь, но тогда список из двадцати
+ * броней стоил бы двадцать запросов — тот самый «запрос N+1». Здесь
+ * очередь всех нужных событий забирается разом, а номера расставляются
+ * в памяти.
+ */
+export const findWaitlistOrder = (
+  eventIds: string[],
+): Promise<Array<{ id: string; eventId: string }>> =>
+  prisma.booking.findMany({
+    where: { eventId: { in: eventIds }, status: 'waitlisted' },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, eventId: true },
+  })
+
+/**
+ * Отменить все действующие брони события. Вызывается при отмене самого
+ * события: оставлять людей записанными на то, чего не будет, нельзя.
+ *
+ * Возвращает число затронутых броней — сервису оно нужно, чтобы записать
+ * в лог, сколько человек затронула отмена.
+ */
+export const cancelActiveBookingsOfEvent = async (
+  eventId: string,
+  reason: string,
+): Promise<number> => {
+  const { count } = await prisma.booking.updateMany({
+    where: { eventId, status: { in: ['pending', 'paid', 'waitlisted'] } },
+    data: { status: 'cancelled', cancelledAt: new Date(), cancelledReason: reason },
+  })
+
+  return count
+}

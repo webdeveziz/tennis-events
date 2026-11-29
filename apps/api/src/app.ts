@@ -12,6 +12,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { prisma } from './db/prisma.js'
 import { authRoutes } from './modules/auth/index.js'
 import { eventRoutes } from './modules/events/index.js'
+import { bookingRoutes } from './modules/bookings/index.js'
 
 /**
  * Сборка Express-приложения.
@@ -92,9 +93,9 @@ export const createApp = () => {
 
   app.use('/api/auth', authRoutes)
   app.use('/api/events', eventRoutes)
+  app.use('/api/bookings', bookingRoutes)
 
-  // Сюда будут подключаться остальные модули:
-  // app.use('/api/bookings', bookingRoutes)
+  // Сюда будет подключён последний модуль:
   // app.use('/api/payments', paymentRoutes)
 
   /** Эти двое всегда последние и именно в таком порядке. */

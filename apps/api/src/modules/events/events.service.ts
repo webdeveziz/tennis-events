@@ -6,9 +6,11 @@ import type {
   EventListItem,
   Paginated,
   UpdateEventInput,
-  UserRole,
 } from '@tennis/shared'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
+import type { Actor } from '../../types/actor.js'
+import { isOwnerOrAdmin } from '../../types/actor.js'
+import { cancelAllForEvent } from '../bookings/index.js'
 import * as repo from './events.repository.js'
 import { toEventDetail, toEventListItem } from './dto/event.dto.js'
 
@@ -22,14 +24,15 @@ import { toEventDetail, toEventListItem } from './dto/event.dto.js'
  *     здесь, а не в интерфейсе: скрытая кнопка защитой не является.
  */
 
-/** Кто совершает действие. Гость — null. */
-export interface Actor {
-  id: string
-  role: UserRole
-}
+/**
+ * Кто совершает действие. Гость — null.
+ * Тип общий для всех доменов, поэтому лежит в types/ — иначе домены
+ * начали бы импортировать друг друга по кругу.
+ */
+export type { Actor }
 
 const canManage = (event: { organizerId: string }, actor: Actor): boolean =>
-  actor.role === 'admin' || event.organizerId === actor.id
+  isOwnerOrAdmin(event.organizerId, actor)
 
 /** Сортировки, разрешённые клиенту. Произвольное поле в orderBy не пускаем. */
 const ORDER_BY: Record<EventFilters['sort'], Prisma.EventOrderByWithRelationInput> = {
@@ -220,9 +223,12 @@ export const update = async (
  * нужна и для возвратов, и для разбора спорных случаев. Меняется только
  * статус.
  *
- * TODO: когда появится модуль платежей — отменять брони и ставить
- * оплаченные в очередь на возврат. Сейчас отмена события статусы броней
- * не трогает.
+ * Вместе с событием отменяются все действующие брони — включая лист
+ * ожидания. Оставить человека записанным на то, чего не будет, нельзя:
+ * он увидит бронь в своём списке и придёт на корт.
+ *
+ * TODO: оплаченные брони отменяются, но деньги пока не возвращаются —
+ * возврат появится вместе с модулем платежей.
  */
 export const cancel = async (id: string, actor: Actor): Promise<EventDetail> => {
   const event = await repo.findEventById(id)
@@ -231,6 +237,7 @@ export const cancel = async (id: string, actor: Actor): Promise<EventDetail> => 
   if (event.status === 'cancelled') throw new ConflictError('Событие уже отменено')
 
   await repo.updateEvent(id, { status: 'cancelled' })
+  await cancelAllForEvent(id)
 
   return getById(id, actor)
 }

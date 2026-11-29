@@ -102,7 +102,33 @@ export interface BookingDto {
   event: EventListItem
   createdAt: string
   notes: string | null
+  /**
+   * Место в очереди, начиная с 1. Заполняется только у брони со статусом
+   * `waitlisted` — у остальных null.
+   */
+  waitlistPosition: number | null
+  /** Когда и почему бронь отменили. У действующей брони — null. */
+  cancelledAt: string | null
+  cancelledReason: string | null
   payment: PaymentDto | null
+}
+
+/**
+ * Строка списка записавшихся — то, что видит организатор события.
+ *
+ * Это не то же самое, что `BookingDto`: там бронь показывается игроку и
+ * несёт в себе событие, здесь событие уже известно, зато нужен контакт
+ * участника. Телефон отдаётся только организатору этого события и
+ * администратору — в публичной карточке события его нет.
+ */
+export interface EventBookingDto {
+  id: string
+  status: BookingStatus
+  user: PublicUser
+  contactPhone: string | null
+  notes: string | null
+  waitlistPosition: number | null
+  createdAt: string
 }
 
 export interface PaymentDto {
