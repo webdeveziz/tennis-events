@@ -1,0 +1,15 @@
+# В репозитории всегда LF, независимо от того, на чём работает разработчик.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.glb binary
+*.hdr binary
+*.ktx2 binary
+
+yarn.lock linguist-generated=true -diff

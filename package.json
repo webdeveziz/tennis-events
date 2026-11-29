@@ -1,0 +1,31 @@
+{
+  "name": "tennis-events",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Платформа любительских теннисных турниров: расписание, запись, оплата",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"yarn dev:api\" \"yarn dev:web\"",
+    "dev:api": "yarn workspace @tennis/api dev",
+    "dev:web": "yarn workspace @tennis/web dev",
+    "build": "yarn workspace @tennis/shared build && yarn workspace @tennis/api build && yarn workspace @tennis/web build",
+    "tsc": "yarn workspaces run tsc",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,md}\"",
+    "test": "yarn workspaces run test",
+    "db:migrate": "yarn workspace @tennis/api db:migrate",
+    "db:seed": "yarn workspace @tennis/api db:seed",
+    "db:studio": "yarn workspace @tennis/api db:studio"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.7.3"
+  }
+}

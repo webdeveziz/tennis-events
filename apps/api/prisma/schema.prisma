@@ -1,0 +1,188 @@
+// Схема базы Tennis Events.
+//
+// Правила, которые здесь зашиты:
+//  - все суммы в копейках, целыми числами (Int);
+//  - время в UTC, timestamptz;
+//  - у игрока не может быть двух броней на одно событие (@@unique);
+//  - занятые места не хранятся счётчиком, а считаются по броням — счётчик
+//    рассинхронизируется, запрос нет.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  player
+  organizer
+  admin
+}
+
+enum PlayerLevel {
+  beginner
+  intermediate
+  advanced
+}
+
+enum EventFormat {
+  american
+  round_robin
+  tournament
+}
+
+enum EventStatus {
+  draft
+  published
+  cancelled
+  completed
+}
+
+enum BookingStatus {
+  pending
+  paid
+  waitlisted
+  cancelled
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  processing
+  succeeded
+  failed
+  refunded
+}
+
+enum PaymentMethod {
+  card
+  sbp
+  yoomoney
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  email        String      @unique
+  passwordHash String
+  displayName  String
+  phone        String?
+  avatarUrl    String?
+  role         UserRole    @default(player)
+  level        PlayerLevel @default(beginner)
+  rating       Int         @default(1200)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  organizedEvents Event[]        @relation("EventOrganizer")
+  bookings        Booking[]
+  refreshTokens   RefreshToken[]
+
+  @@index([role])
+}
+
+/// Refresh-токены хранятся хешем: утечка таблицы не даёт войти в аккаунт.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  userAgent String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Event {
+  id              String      @id @default(uuid()) @db.Uuid
+  title           String
+  description     String
+  startsAt        DateTime    @db.Timestamptz(3)
+  durationMinutes Int
+  priceKopecks    Int
+  maxPlayers      Int
+  level           PlayerLevel
+  format          EventFormat
+  status          EventStatus @default(published)
+  coverUrl        String?
+
+  venueName      String
+  venueAddress   String
+  venueLat       Float
+  venueLng       Float
+  /// Телефон организатора для этого события. В коде такие вещи не хардкодим.
+  contactPhone   String?
+
+  organizerId String @db.Uuid
+  organizer   User   @relation("EventOrganizer", fields: [organizerId], references: [id])
+
+  bookings Booking[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([status, startsAt])
+  @@index([organizerId])
+  @@index([level])
+  @@index([format])
+}
+
+model Booking {
+  id      String        @id @default(uuid()) @db.Uuid
+  eventId String        @db.Uuid
+  userId  String        @db.Uuid
+  status  BookingStatus @default(pending)
+  notes   String?
+
+  /// Проставляется при отмене — нужно для статистики и для разбора спорных случаев.
+  cancelledAt     DateTime? @db.Timestamptz(3)
+  cancelledReason String?
+
+  event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  /// Одна бронь на пару «событие + игрок». Повторная запись после отмены
+  /// переиспользует эту же строку, а не создаёт вторую.
+  @@unique([eventId, userId])
+  @@index([userId, status])
+  @@index([eventId, status])
+}
+
+model Payment {
+  id        String        @id @default(uuid()) @db.Uuid
+  bookingId String        @db.Uuid
+  status    PaymentStatus @default(pending)
+  method    PaymentMethod
+
+  /// Разложение суммы на момент создания платежа. Храним целиком: тарифы
+  /// провайдера меняются, а сумма в чеке должна остаться той же.
+  baseKopecks       Int
+  commissionKopecks Int
+  totalKopecks      Int
+
+  /// Идентификатор платежа на стороне провайдера и ключ идемпотентности.
+  providerPaymentId String? @unique
+  idempotencyKey    String  @unique
+  confirmationUrl   String?
+
+  /// Сырое тело последнего вебхука — для разбора инцидентов.
+  lastWebhookPayload Json?
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId])
+  @@index([status])
+}
