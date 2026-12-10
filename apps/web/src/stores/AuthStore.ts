@@ -58,7 +58,7 @@ export class AuthStore {
       return true
     } catch (error) {
       runInAction(() => {
-        this.loginError = error instanceof ApiRequestError ? error : ApiRequestError.network()
+        this.loginError = ApiRequestError.from(error)
       })
       return false
     } finally {

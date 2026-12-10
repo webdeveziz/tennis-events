@@ -1,6 +1,10 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { LoginPage } from '@/scenes/ui/auth/LoginPage'
+import { RequireAuth } from '@/scenes/ui/auth/RequireAuth'
+import { BookingPage } from '@/scenes/ui/bookings/BookingPage'
+import { MyBookingsPage } from '@/scenes/ui/bookings/MyBookingsPage'
 import { CatalogPage } from '@/scenes/ui/catalog/CatalogPage'
+import { EventPage } from '@/scenes/ui/event/EventPage'
 import { AppLayout } from '@/scenes/ui/layout/AppLayout'
 import { NotFoundPage } from '@/scenes/ui/NotFoundPage'
 
@@ -13,6 +17,24 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { index: true, element: <CatalogPage /> },
+      { path: 'events/:id', element: <EventPage /> },
+      {
+        path: 'bookings',
+        element: (
+          <RequireAuth>
+            <MyBookingsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        // Сюда платёжный провайдер возвращает пользователя после оплаты.
+        path: 'bookings/:id',
+        element: (
+          <RequireAuth>
+            <BookingPage />
+          </RequireAuth>
+        ),
+      },
       { path: 'login', element: <LoginPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],

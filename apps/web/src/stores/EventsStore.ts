@@ -4,8 +4,7 @@ import { CATALOG_PAGE_SIZE } from '@/config/constants'
 import type { Services } from '@/services'
 import { ApiRequestError, isAbortError } from '@/services'
 import type { RootStore } from './RootStore'
-
-export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
+import type { LoadStatus } from './types'
 
 /** Фильтры каталога, которые сейчас умеет экран. */
 export interface CatalogFilters {
@@ -97,7 +96,7 @@ export class EventsStore {
       if (isAbortError(error)) return
 
       runInAction(() => {
-        this.error = error instanceof ApiRequestError ? error : ApiRequestError.network()
+        this.error = ApiRequestError.from(error)
         this.status = 'error'
       })
     }

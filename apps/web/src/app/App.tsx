@@ -7,12 +7,15 @@ import { useTranslation } from 'react-i18next'
 import { RouterProvider } from 'react-router-dom'
 import { FullPageSpinner } from '@/components/FullPageSpinner'
 import { theme } from '@/config/theme'
+import { ManagersContext } from '@/hooks/useManagers'
 import { StoreContext } from '@/hooks/useStore'
+import type { Managers } from '@/managers'
 import type { RootStore } from '@/stores/RootStore'
 import { router } from './router'
 
 interface AppProps {
   store: RootStore
+  managers: Managers
 }
 
 /**
@@ -22,7 +25,7 @@ interface AppProps {
  * правилам проекта сторы сами в конструкторе ничего не грузят, загрузку
  * запускает app/.
  */
-export const App = observer(({ store }: AppProps) => {
+export const App = observer(({ store, managers }: AppProps) => {
   const { i18n } = useTranslation()
 
   useEffect(() => {
@@ -33,9 +36,11 @@ export const App = observer(({ store }: AppProps) => {
     <ConfigProvider theme={theme} locale={i18n.language === 'en' ? enUS : ruRU}>
       <AntApp>
         <StoreContext.Provider value={store}>
-          {/* Пока не ясно, кто пользователь, страницы не рисуем: иначе защищённый
-              экран успел бы решить, что пользователь — гость. */}
-          {store.auth.isResolved ? <RouterProvider router={router} /> : <FullPageSpinner />}
+          <ManagersContext.Provider value={managers}>
+            {/* Пока не ясно, кто пользователь, страницы не рисуем: иначе защищённый
+                экран успел бы решить, что пользователь — гость. */}
+            {store.auth.isResolved ? <RouterProvider router={router} /> : <FullPageSpinner />}
+          </ManagersContext.Provider>
         </StoreContext.Provider>
       </AntApp>
     </ConfigProvider>

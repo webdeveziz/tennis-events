@@ -18,3 +18,12 @@ export const DEFAULT_LANGUAGE: Language = 'ru'
 export const LANGUAGE_STORAGE_KEY = 'te_language'
 
 export const CATALOG_PAGE_SIZE = 12
+export const BOOKINGS_PAGE_SIZE = 10
+
+/**
+ * Ожидание подтверждения оплаты на экране брони: раз в 2 секунды, не
+ * дольше минуты. Обычно вебхук приходит за секунды; если за минуту его
+ * нет, честнее сказать «ещё не подтверждено», чем крутить бесконечно.
+ */
+export const PAYMENT_POLL_INTERVAL_MS = 2_000
+export const PAYMENT_POLL_ATTEMPTS = 30

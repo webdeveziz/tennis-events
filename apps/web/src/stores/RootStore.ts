@@ -1,6 +1,10 @@
 import type { Services } from '@/services'
 import { AuthStore } from './AuthStore'
+import { BookingDetailsStore } from './BookingDetailsStore'
+import { BookingsStore } from './BookingsStore'
+import { EventDetailsStore } from './EventDetailsStore'
 import { EventsStore } from './EventsStore'
+import { PaymentStore } from './PaymentStore'
 
 /**
  * Корень всех сторов.
@@ -8,16 +12,24 @@ import { EventsStore } from './EventsStore'
  * Сервисы приходят снаружи, а не импортируются напрямую: в тесте сюда
  * передаются подставные, и стор проверяется без сервера.
  *
- * Сторы видят друг друга через `root` — например, брони смогут спросить
+ * Сторы видят друг друга через `root` — например, брони могут спросить
  * у `root.auth`, кто сейчас вошёл.
  */
 export class RootStore {
   readonly auth: AuthStore
   readonly events: EventsStore
+  readonly eventDetails: EventDetailsStore
+  readonly bookings: BookingsStore
+  readonly bookingDetails: BookingDetailsStore
+  readonly payment: PaymentStore
 
   constructor(services: Services) {
     this.auth = new AuthStore(this, services.auth)
     this.events = new EventsStore(this, services.events)
+    this.eventDetails = new EventDetailsStore(this, services.events)
+    this.bookings = new BookingsStore(this, services.bookings)
+    this.bookingDetails = new BookingDetailsStore(this, services.bookings)
+    this.payment = new PaymentStore(this, services.payments)
 
     /**
      * Подписка, а не запрос: конструктор по-прежнему ничего не грузит.

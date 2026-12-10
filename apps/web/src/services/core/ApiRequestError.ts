@@ -25,6 +25,11 @@ export class ApiRequestError extends Error {
     this.fields = body.fields ?? {}
   }
 
+  /** Привести любое пойманное исключение к ошибке API — для `catch` в сторах. */
+  static from(error: unknown): ApiRequestError {
+    return error instanceof ApiRequestError ? error : ApiRequestError.network()
+  }
+
   static network(): ApiRequestError {
     return new ApiRequestError(0, { code: 'network_error', message: 'Network error' })
   }

@@ -74,7 +74,15 @@ export const LoginPage = observer(() => {
 
         {alertText ? <Alert className="!mb-4" type="error" showIcon title={alertText} /> : null}
 
-        <Form form={form} layout="vertical" requiredMark={false} onFinish={submit}>
+        {/* Пустые строки по умолчанию: нетронутое поле antd отдаёт как undefined,
+            и схема ответила бы общим «expected string» вместо «Введите пароль». */}
+        <Form
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{ email: '', password: '' }}
+          onFinish={submit}
+        >
           {/* inputMode, а не type="email": встроенная проверка браузера заблокировала
               бы отправку раньше нашей схемы и показала бы своё сообщение на языке ОС. */}
           <Form.Item name="email" label={t('auth.email')}>
