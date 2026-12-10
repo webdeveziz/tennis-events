@@ -1,0 +1,32 @@
+import type { AuthResponse, CurrentUser, LoginInput } from '@tennis/shared'
+import { ServiceCore } from '../core/ServiceCore'
+
+/**
+ * Вход, выход, текущий пользователь.
+ *
+ * Токен сервис кладёт в сессию сам: стор получает только пользователя и
+ * об access-токене не знает вообще. Так токен не попадёт ни в
+ * наблюдаемое состояние, ни в инструменты разработчика MobX.
+ */
+export class AuthService extends ServiceCore {
+  async login(input: LoginInput): Promise<CurrentUser> {
+    const response = await this.post<AuthResponse>('/auth/login', input)
+    this.session.setAccessToken(response.accessToken)
+    return response.user
+  }
+
+  /** Восстановить сессию после перезагрузки страницы по refresh-куке. */
+  async restore(): Promise<CurrentUser | null> {
+    const response = await this.session.refresh()
+    return response?.user ?? null
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.post<void>('/auth/logout')
+    } finally {
+      // Даже если сервер не ответил, в этой вкладке пользователь вышел.
+      this.session.setAccessToken(null)
+    }
+  }
+}
