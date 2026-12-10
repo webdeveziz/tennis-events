@@ -130,3 +130,32 @@ export const findFullFutureEventIds = async (): Promise<string[]> => {
 
   return rows.map((row) => row.id)
 }
+
+/**
+ * Опубликованные события, игра в которых уже закончилась.
+ *
+ * Сырой SQL, потому что условие «начало + длительность ≤ сейчас» складывает
+ * два поля строки — такое Prisma в where выразить не умеет. Индекс по
+ * (status, startsAt) отсекает почти всё ещё до сложения.
+ */
+export const findFinishedPublishedEventIds = async (now: Date, take: number): Promise<string[]> => {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Event"
+    WHERE status = 'published'
+      AND "startsAt" <= ${now}
+      AND "startsAt" + make_interval(mins => "durationMinutes") <= ${now}
+    ORDER BY "startsAt"
+    LIMIT ${take}
+  `
+  return rows.map((row) => row.id)
+}
+
+/** Время и статус события — перечитываются под блокировкой. */
+export const findEventTimingInTx = (tx: Tx, id: string) =>
+  tx.event.findUnique({
+    where: { id },
+    select: { status: true, startsAt: true, durationMinutes: true },
+  })
+
+export const setEventStatusInTx = (tx: Tx, id: string, status: EventStatus) =>
+  tx.event.update({ where: { id }, data: { status } })

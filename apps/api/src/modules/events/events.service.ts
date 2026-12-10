@@ -7,12 +7,15 @@ import type {
   Paginated,
   UpdateEventInput,
 } from '@tennis/shared'
+import { COMPLETE_BATCH_SIZE } from '../../config/events.js'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
-import { cancelAllForEvent } from '../bookings/index.js'
+import { logger } from '../../lib/logger.js'
+import { cancelAllForEvent, closeUnconfirmedBookings } from '../bookings/index.js'
 import * as repo from './events.repository.js'
 import { toEventDetail, toEventListItem } from './dto/event.dto.js'
+import { isEventFinished } from './eventTiming.js'
 import type { TransitionVerdict } from './statusTransition.js'
 import { checkStatusTransition } from './statusTransition.js'
 
@@ -275,4 +278,53 @@ export const cancel = async (id: string, actor: Actor): Promise<EventDetail> => 
   await cancelAllForEvent(id)
 
   return getById(id, actor)
+}
+
+/**
+ * Перевести прошедшие события в completed.
+ *
+ * Вызывается раз в минуту из server.ts (см. lib/scheduler.ts). Без этого
+ * сыгранная игра оставалась бы `published` навсегда: запись на неё закрыта
+ * проверкой даты, но в каталоге и в профилях она числилась бы текущей.
+ *
+ * «Прошло» — значит игра закончилась (начало + длительность), а не началась:
+ * идущее событие ещё не прошедшее. Черновики не трогаем — это дело автора.
+ *
+ * Каждое событие — в своей транзакции под блокировкой, с перепроверкой
+ * статуса и времени. Поэтому функцию безопасно запускать параллельно с
+ * нескольких экземпляров API. Вместе с событием закрываются брони, которые
+ * так и не стали участием, — неоплаченные и лист ожидания.
+ *
+ * Возвращает число завершённых событий.
+ */
+export const completeFinishedEvents = async (now = new Date()): Promise<number> => {
+  const ids = await repo.findFinishedPublishedEventIds(now, COMPLETE_BATCH_SIZE)
+  let completed = 0
+
+  for (const id of ids) {
+    try {
+      const closedBookings = await repo.transaction(async (tx) => {
+        await repo.lockEvent(tx, id)
+
+        const event = await repo.findEventTimingInTx(tx, id)
+        if (!event || event.status !== 'published' || !isEventFinished(event, now)) return null
+
+        await repo.setEventStatusInTx(tx, id, 'completed')
+        return closeUnconfirmedBookings(tx, id, now)
+      })
+
+      if (closedBookings === null) continue
+      completed += 1
+      if (closedBookings > 0) {
+        logger.info({ eventId: id, closedBookings }, 'Событие прошло — закрыты неподтверждённые брони')
+      }
+    } catch (error) {
+      // Одно сломанное событие не должно останавливать остальные.
+      logger.error({ err: error, eventId: id }, 'Не удалось завершить прошедшее событие')
+    }
+  }
+
+  if (completed > 0) logger.info({ completed }, 'Прошедшие события переведены в completed')
+
+  return completed
 }

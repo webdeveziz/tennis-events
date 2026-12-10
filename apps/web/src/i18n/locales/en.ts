@@ -67,6 +67,7 @@ export const en: Dictionary = {
     bookedPaid: 'You are in',
     bookedWaitlisted: 'You are on the waitlist',
     closed: 'Registration is closed',
+    finished: 'This event is over',
   },
   bookingStatus: {
     pending: 'Awaiting payment',
@@ -116,6 +117,8 @@ export const en: Dictionary = {
       'Your spot is held until {{time}}. If you do not pay by then, it goes to the next person on the waitlist.',
     expired:
       'The payment deadline passed and the spot went to the next person on the waitlist. You can join again.',
+    eventCompleted:
+      'The event is over and this booking was never confirmed, so it has been closed.',
     paid: 'Your spot is confirmed. See you on court!',
     refundInProgress: 'Booking cancelled. The refund is on its way — it usually takes a few days.',
     refunded: 'Money refunded.',

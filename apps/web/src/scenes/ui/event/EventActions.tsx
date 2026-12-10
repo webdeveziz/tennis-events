@@ -53,7 +53,11 @@ export const EventActions = observer(() => {
   }
 
   if (!eventDetails.isOpenForBooking) {
-    return <Typography.Text type="secondary">{t('event.closed')}</Typography.Text>
+    return (
+      <Typography.Text type="secondary">
+        {t(event.status === 'completed' ? 'event.finished' : 'event.closed')}
+      </Typography.Text>
+    )
   }
 
   const label = eventDetails.isFull

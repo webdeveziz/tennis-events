@@ -58,3 +58,10 @@ export const RELEASED_STATUSES: readonly BookingStatus[] = ['cancelled', 'refund
  * языке пользователя. Остальные причины отмены — свободный текст от людей.
  */
 export const PAYMENT_EXPIRED_REASON = 'payment_expired'
+
+/**
+ * Причина, по которой система закрыла бронь, когда событие прошло: бронь так
+ * и осталась неоплаченной или в листе ожидания. Машинный код — интерфейс
+ * показывает по нему свою фразу.
+ */
+export const EVENT_COMPLETED_REASON = 'event_completed'

@@ -3,8 +3,10 @@ import { env } from './config/env.js'
 import { logger } from './lib/logger.js'
 import { disconnectPrisma, prisma } from './db/prisma.js'
 import { EXPIRY_SWEEP_INTERVAL_MS } from './config/booking.js'
+import { COMPLETE_SWEEP_INTERVAL_MS } from './config/events.js'
 import { startRecurringTask } from './lib/scheduler.js'
 import { expireOverdueBookings } from './modules/bookings/index.js'
+import { completeFinishedEvents } from './modules/events/index.js'
 
 /**
  * Точка входа.
@@ -37,17 +39,23 @@ const start = async (): Promise<void> => {
   })
 
   /**
-   * Фоновая задача: брони, не оплаченные вовремя, отменяются, а их места
-   * уходят следующим в очереди. Раз в минуту, внутри этого же процесса.
+   * Фоновые задачи — раз в минуту, внутри этого же процесса (lib/scheduler.ts):
+   *  - брони, не оплаченные вовремя, отменяются, их места уходят очереди;
+   *  - закончившиеся события переводятся в completed.
    */
-  const stopExpiry = startRecurringTask('expire-overdue-bookings', EXPIRY_SWEEP_INTERVAL_MS, () =>
-    expireOverdueBookings(),
-  )
+  const stopTasks = [
+    startRecurringTask('expire-overdue-bookings', EXPIRY_SWEEP_INTERVAL_MS, () =>
+      expireOverdueBookings(),
+    ),
+    startRecurringTask('complete-finished-events', COMPLETE_SWEEP_INTERVAL_MS, () =>
+      completeFinishedEvents(),
+    ),
+  ]
 
   const shutdown = (signal: string): void => {
     logger.info(`Получен ${signal}, останавливаюсь`)
     // Новые проходы не начинаем; текущий успеет закончиться, пока закрываются соединения.
-    stopExpiry()
+    stopTasks.forEach((stop) => stop())
 
     server.close(async () => {
       await disconnectPrisma()

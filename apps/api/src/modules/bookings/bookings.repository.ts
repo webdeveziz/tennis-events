@@ -250,3 +250,20 @@ export const hasFreshInFlightPayment = async (
   (await tx.payment.count({
     where: { bookingId, ...IN_FLIGHT_PAYMENT, createdAt: { gt: since } },
   })) > 0
+
+/**
+ * Закрыть брони, которые после игры уже ничего не значат: неоплаченные и
+ * лист ожидания. Оплаченные не трогаем — это история участия.
+ */
+export const closeUnconfirmedBookingsOfEvent = async (
+  tx: Tx,
+  eventId: string,
+  reason: string,
+  at: Date,
+): Promise<number> => {
+  const { count } = await tx.booking.updateMany({
+    where: { eventId, status: { in: ['pending', 'waitlisted'] } },
+    data: { status: 'cancelled', cancelledAt: at, cancelledReason: reason },
+  })
+  return count
+}

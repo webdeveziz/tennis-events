@@ -1,7 +1,7 @@
 import { Alert } from 'antd'
 import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
-import { PAYMENT_EXPIRED_REASON } from '@tennis/shared'
+import { EVENT_COMPLETED_REASON, PAYMENT_EXPIRED_REASON } from '@tennis/shared'
 import { useStore } from '@/hooks/useStore'
 import { formatDateTime } from '@/utils/format'
 
@@ -47,12 +47,14 @@ export const BookingStatusNote = observer(() => {
     case 'refunded':
       return <Alert type="info" showIcon title={t('booking.refunded')} />
     case 'cancelled':
-      // Отмену по сроку оплаты сделала система — объясняем, что произошло.
-      return booking.cancelledReason === PAYMENT_EXPIRED_REASON ? (
-        <Alert type="warning" showIcon title={t('booking.expired')} />
-      ) : (
-        <Alert type="info" showIcon title={t('booking.cancelled')} />
-      )
+      // Эти отмены сделала система, а не человек, — объясняем, что произошло.
+      if (booking.cancelledReason === PAYMENT_EXPIRED_REASON) {
+        return <Alert type="warning" showIcon title={t('booking.expired')} />
+      }
+      if (booking.cancelledReason === EVENT_COMPLETED_REASON) {
+        return <Alert type="info" showIcon title={t('booking.eventCompleted')} />
+      }
+      return <Alert type="info" showIcon title={t('booking.cancelled')} />
     case 'pending':
       if (booking.payment?.status === 'failed') {
         return <Alert type="error" showIcon title={t('booking.paymentFailed')} />

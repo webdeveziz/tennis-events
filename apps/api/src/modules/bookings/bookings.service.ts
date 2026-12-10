@@ -8,7 +8,12 @@ import type {
   EventBookingDto,
   Paginated,
 } from '@tennis/shared'
-import { PAYMENT_EXPIRED_REASON, RELEASED_STATUSES, SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import {
+  EVENT_COMPLETED_REASON,
+  PAYMENT_EXPIRED_REASON,
+  RELEASED_STATUSES,
+  SEAT_HOLDING_STATUSES,
+} from '@tennis/shared'
 import { EXPIRY_BATCH_SIZE } from '../../config/booking.js'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
 import { logger } from '../../lib/logger.js'
@@ -277,6 +282,19 @@ export const expireOverdueBookings = async (now = new Date()): Promise<number> =
 
   return expired
 }
+
+/**
+ * Закрыть брони прошедшего события, которые так и не стали участием:
+ * неоплаченные и лист ожидания. Зовётся доменом событий внутри его
+ * транзакции, когда событие переводится в completed, — поэтому принимает tx.
+ *
+ * Без этого в «Моих бронях» навсегда висели бы «ждёт оплаты» и «вы третий в
+ * очереди» на игру, которая уже сыграна. Денег здесь нет: у pending нет
+ * успешного платежа (иначе бронь была бы paid), а если оплата всё же придёт
+ * позже, платёжный модуль вернёт её автоматически.
+ */
+export const closeUnconfirmedBookings = (tx: repo.Tx, eventId: string, at: Date): Promise<number> =>
+  repo.closeUnconfirmedBookingsOfEvent(tx, eventId, EVENT_COMPLETED_REASON, at)
 
 /**
  * Отмена всех броней события. Зовётся из домена событий, когда организатор
