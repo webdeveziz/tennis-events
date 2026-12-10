@@ -13,6 +13,8 @@ import { isOwnerOrAdmin } from '../../types/actor.js'
 import { cancelAllForEvent } from '../bookings/index.js'
 import * as repo from './events.repository.js'
 import { toEventDetail, toEventListItem } from './dto/event.dto.js'
+import type { TransitionVerdict } from './statusTransition.js'
+import { checkStatusTransition } from './statusTransition.js'
 
 /**
  * Логика домена событий.
@@ -180,17 +182,6 @@ export const update = async (
   if (!event) throw new NotFoundError('Событие не найдено')
   if (!canManage(event, actor)) throw new ForbiddenError('Это не ваше событие')
 
-  /**
-   * Сократить число мест ниже уже занятых нельзя: это оставило бы
-   * оплативших людей без места и без объяснения.
-   */
-  if (input.maxPlayers !== undefined && input.maxPlayers < event._count.bookings) {
-    throw new ConflictError(
-      `Мест не может быть меньше, чем уже занято (${event._count.bookings})`,
-      { maxPlayers: 'Меньше, чем уже занято' },
-    )
-  }
-
   const data: Prisma.EventUpdateInput = {
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.description !== undefined ? { description: input.description } : {}),
@@ -211,9 +202,53 @@ export const update = async (
       : {}),
   }
 
-  await repo.updateEvent(id, data)
+  /**
+   * Проверки, которые зависят от броней, и сама правка — в одной
+   * транзакции под блокировкой события, той же, что берёт запись на
+   * событие. Иначе игрок мог бы записаться ровно между проверкой «никто не
+   * записан» и снятием события с публикации — и остаться с бронью на
+   * невидимое событие.
+   */
+  await repo.transaction(async (tx) => {
+    await repo.lockEvent(tx, id)
+
+    const state = await repo.findEventStateInTx(tx, id)
+    if (!state) throw new NotFoundError('Событие не найдено')
+
+    if (input.status !== undefined) {
+      const verdict = checkStatusTransition(state.status, input.status, state.activeBookings)
+      if (!verdict.allowed) {
+        throw new ConflictError(TRANSITION_MESSAGES[verdict.reason], {
+          status: TRANSITION_MESSAGES[verdict.reason],
+        })
+      }
+    }
+
+    /**
+     * Сократить число мест ниже уже занятых нельзя: это оставило бы
+     * оплативших людей без места и без объяснения.
+     */
+    if (input.maxPlayers !== undefined && input.maxPlayers < state.heldSeats) {
+      throw new ConflictError(`Мест не может быть меньше, чем уже занято (${state.heldSeats})`, {
+        maxPlayers: 'Меньше, чем уже занято',
+      })
+    }
+
+    await repo.updateEventInTx(tx, id, data)
+  })
 
   return getById(id, actor)
+}
+
+/** Объяснения отказа в смене статуса — с подсказкой, что делать вместо. */
+const TRANSITION_MESSAGES: Record<
+  Extract<TransitionVerdict, { allowed: false }>['reason'],
+  string
+> = {
+  has_bookings:
+    'На событие уже записались — снять с публикации нельзя. Отмените событие: брони отменятся, деньги вернутся',
+  cancelled: 'Событие отменено — вернуть его нельзя. Создайте новое',
+  completed: 'Событие уже прошло — менять его статус нельзя',
 }
 
 /**

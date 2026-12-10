@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client'
-import { SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import type { EventStatus } from '@tennis/shared'
+import { RELEASED_STATUSES, SEAT_HOLDING_STATUSES } from '@tennis/shared'
 import { prisma } from '../../db/prisma.js'
+import type { Tx } from '../bookings/bookings.repository.js'
 import type { EventWithCount, EventWithParticipants } from './dto/event.dto.js'
 
 /**
@@ -62,10 +64,47 @@ export const findEventById = (id: string): Promise<EventWithParticipants | null>
 export const createEvent = (data: Prisma.EventCreateInput): Promise<EventWithCount> =>
   prisma.event.create({ data, include: listInclude })
 
+/**
+ * Транзакция и блокировка события — те же, что у записи на событие.
+ *
+ * Правка события, которая зависит от броней (сколько мест занято, есть ли
+ * записавшиеся), должна вставать в одну очередь с записью: иначе игрок мог
+ * бы записаться ровно между проверкой «никто не записан» и снятием события
+ * с публикации. Блокировка — на строку события, поэтому функция одна на все
+ * модули, а не своя в каждом.
+ */
+export { lockEvent, transaction } from '../bookings/bookings.repository.js'
+export type { Tx } from '../bookings/bookings.repository.js'
+
+/** Брони, которые ещё что-то значат для игрока: ждут оплаты, оплачены или в очереди. */
+const activeBooking = { status: { notIn: [...RELEASED_STATUSES] } }
+
+/** Состояние события, от которого зависит правка, — перечитывается под блокировкой. */
+export const findEventStateInTx = async (
+  tx: Tx,
+  id: string,
+): Promise<{ status: EventStatus; heldSeats: number; activeBookings: number } | null> => {
+  const event = await tx.event.findUnique({ where: { id }, select: { status: true } })
+  if (!event) return null
+
+  const [heldSeats, activeBookings] = await Promise.all([
+    tx.booking.count({ where: { eventId: id, ...holdingSeat } }),
+    tx.booking.count({ where: { eventId: id, ...activeBooking } }),
+  ])
+
+  return { status: event.status, heldSeats, activeBookings }
+}
+
 export const updateEvent = (
   id: string,
   data: Prisma.EventUpdateInput,
 ): Promise<EventWithCount> => prisma.event.update({ where: { id }, data, include: listInclude })
+
+export const updateEventInTx = (
+  tx: Tx,
+  id: string,
+  data: Prisma.EventUpdateInput,
+): Promise<EventWithCount> => tx.event.update({ where: { id }, data, include: listInclude })
 
 /**
  * Идентификаторы будущих событий, где мест уже нет.
