@@ -227,8 +227,8 @@ export const update = async (
  * ожидания. Оставить человека записанным на то, чего не будет, нельзя:
  * он увидит бронь в своём списке и придёт на корт.
  *
- * TODO: оплаченные брони отменяются, но деньги пока не возвращаются —
- * возврат появится вместе с модулем платежей.
+ * По оплаченным броням деньги возвращаются целиком — это делает
+ * `cancelAllForEvent` в домене броней.
  */
 export const cancel = async (id: string, actor: Actor): Promise<EventDetail> => {
   const event = await repo.findEventById(id)
