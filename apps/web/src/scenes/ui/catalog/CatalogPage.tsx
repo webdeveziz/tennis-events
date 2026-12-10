@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/ErrorState'
 import { useErrorText } from '@/hooks/useErrorText'
 import { useStore } from '@/hooks/useStore'
 import { CatalogFilters } from './CatalogFilters'
+import { CourtHero } from './CourtHero'
 import { EventCard } from './EventCard'
 
 const grid = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
@@ -23,6 +24,8 @@ export const CatalogPage = observer(() => {
 
   return (
     <div className="flex flex-col gap-6">
+      <CourtHero />
+
       <Typography.Title level={2} className="!mb-0">
         {t('catalog.title')}
       </Typography.Title>

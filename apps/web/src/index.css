@@ -12,6 +12,14 @@
   --color-ball: #d4e34a;
   --color-ink: #1f2a24;
   --color-surface: #f6f8f5;
+
+  /*
+   * Заглушка баннера со стадионом: закатное небо, на котором потом
+   * проявляется 3D-сцена (scenes/3d/court). Видна, пока грузится Three.js,
+   * и навсегда — если WebGL недоступен.
+   */
+  --color-dusk-sky: #34415e;
+  --color-dusk-glow: #c48a66;
 }
 
 body {

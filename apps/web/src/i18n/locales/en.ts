@@ -5,6 +5,10 @@ export const en: Dictionary = {
     name: 'Tennis Events',
     tagline: 'Amateur tournaments near you',
   },
+  hero: {
+    title: 'Tennis near you',
+    subtitle: 'Americano, round robin or a tournament — pick your level, join and pay in a minute.',
+  },
   nav: {
     catalog: 'Events',
     myBookings: 'My bookings',
