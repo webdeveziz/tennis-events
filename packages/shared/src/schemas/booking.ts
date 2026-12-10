@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BOOKING_STATUSES, PAYMENT_METHODS } from '../domain/enums.js'
+import { BOOKING_STATUSES } from '../domain/enums.js'
 
 /**
  * Создание брони.
@@ -36,21 +36,6 @@ export const bookingFiltersSchema = z.object({
   perPage: z.coerce.number().int().min(1).max(60).default(12),
 })
 
-/**
- * Начало оплаты существующей брони. Клиент выбирает способ — и только.
- */
-export const startPaymentSchema = z.object({
-  method: z.enum(PAYMENT_METHODS, { error: 'Выберите способ оплаты' }),
-  /** Куда вернуть пользователя после оплаты. Проверяется на совпадение с доменом приложения. */
-  returnPath: z
-    .string()
-    .trim()
-    .max(200)
-    .regex(/^\/[\w\-/?=&.]*$/, 'Ожидается относительный путь')
-    .optional(),
-})
-
 export type CreateBookingInput = z.infer<typeof createBookingSchema>
 export type CancelBookingInput = z.infer<typeof cancelBookingSchema>
 export type BookingFilters = z.infer<typeof bookingFiltersSchema>
-export type StartPaymentInput = z.infer<typeof startPaymentSchema>

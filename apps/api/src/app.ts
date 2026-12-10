@@ -13,6 +13,7 @@ import { prisma } from './db/prisma.js'
 import { authRoutes } from './modules/auth/index.js'
 import { eventRoutes } from './modules/events/index.js'
 import { bookingRoutes } from './modules/bookings/index.js'
+import { paymentRoutes } from './modules/payments/index.js'
 
 /**
  * Сборка Express-приложения.
@@ -73,9 +74,18 @@ export const createApp = () => {
 
   app.use(pinoHttp({ logger }))
 
-  /** Общий ограничитель: 300 запросов за 15 минут с одного IP. */
+  /**
+   * Общий ограничитель: 300 запросов за 15 минут с одного IP.
+   *
+   * Вебхук платёжного провайдера из-под него выведен: все уведомления
+   * провайдера идут с нескольких его адресов, и в горячий вечер они
+   * упёрлись бы в лимит. Отказ вебхуку — это оплата, которая дошла до
+   * нас с опозданием. Подделать вебхук массовой рассылкой всё равно
+   * нельзя: его тело ничего не решает, статус переспрашивается у провайдера.
+   */
   app.use(
     rateLimit({
+      skip: (req) => req.path === '/api/payments/webhook',
       windowMs: 15 * 60 * 1000,
       limit: 300,
       standardHeaders: 'draft-7',
@@ -95,8 +105,7 @@ export const createApp = () => {
   app.use('/api/events', eventRoutes)
   app.use('/api/bookings', bookingRoutes)
 
-  // Сюда будет подключён последний модуль:
-  // app.use('/api/payments', paymentRoutes)
+  app.use('/api/payments', paymentRoutes)
 
   /** Эти двое всегда последние и именно в таком порядке. */
   app.use(notFoundHandler)

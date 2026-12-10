@@ -192,17 +192,25 @@ export const findWaitlistOrder = (
  * Отменить все действующие брони события. Вызывается при отмене самого
  * события: оставлять людей записанными на то, чего не будет, нельзя.
  *
- * Возвращает число затронутых броней — сервису оно нужно, чтобы записать
- * в лог, сколько человек затронула отмена.
+ * Возвращает число затронутых броней (сервис пишет его в лог) и список
+ * тех, что были оплачены, — им нужно вернуть деньги. Вызывать внутри
+ * транзакции с блокировкой события, иначе бронь, оплаченная между двумя
+ * запросами ниже, потеряется из списка.
  */
 export const cancelActiveBookingsOfEvent = async (
+  tx: Tx,
   eventId: string,
   reason: string,
-): Promise<number> => {
-  const { count } = await prisma.booking.updateMany({
+): Promise<{ count: number; paidBookingIds: string[] }> => {
+  const paid = await tx.booking.findMany({
+    where: { eventId, status: 'paid' },
+    select: { id: true },
+  })
+
+  const { count } = await tx.booking.updateMany({
     where: { eventId, status: { in: ['pending', 'paid', 'waitlisted'] } },
     data: { status: 'cancelled', cancelledAt: new Date(), cancelledReason: reason },
   })
 
-  return count
+  return { count, paidBookingIds: paid.map((booking) => booking.id) }
 }

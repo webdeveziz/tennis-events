@@ -11,5 +11,6 @@ export * from './domain/money.js'
 export * from './schemas/auth.js'
 export * from './schemas/event.js'
 export * from './schemas/booking.js'
+export * from './schemas/payment.js'
 
 export * from './types/api.js'

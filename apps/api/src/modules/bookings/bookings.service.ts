@@ -13,7 +13,9 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppEr
 import { logger } from '../../lib/logger.js'
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
+import { refundBooking } from '../payments/index.js'
 import * as repo from './bookings.repository.js'
+import { promoteFromWaitlist, seatStatusFor } from './waitlist.js'
 import type { BookingWithEvent, EventRow } from './dto/booking.dto.js'
 import { buildWaitlistPositions, toBookingDto, toEventBookingDto } from './dto/booking.dto.js'
 
@@ -23,12 +25,16 @@ import { buildWaitlistPositions, toBookingDto, toEventBookingDto } from './dto/b
  * Жизненный цикл брони:
  *
  *   нет брони ──записаться──▶ pending      (место было)
+ *             ├─записаться──▶ paid         (место было, событие бесплатное)
  *             └─записаться──▶ waitlisted   (мест не было)
  *
  *   pending ──оплата──▶ paid ──возврат──▶ refunded
- *   pending | waitlisted | paid ──отмена──▶ cancelled
+ *   pending | waitlisted | paid ──отмена──▶ cancelled ──возврат──▶ refunded
  *
- *   cancelled | refunded ──записаться снова──▶ pending | waitlisted
+ *   cancelled | refunded ──записаться снова──▶ pending | paid | waitlisted
+ *
+ * Стрелки «оплата» и «возврат» проводит не этот модуль, а вебхук
+ * платёжного провайдера (модуль payments).
  *
  * Последняя стрелка важна: в базе на пару «событие + игрок» стоит
  * `@@unique`, поэтому повторная запись не создаёт вторую строку, а
@@ -106,7 +112,7 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
      * защищает.
      */
     const taken = await repo.countHeldSeats(tx, event.id)
-    const status: BookingStatus = taken < event.maxPlayers ? 'pending' : 'waitlisted'
+    const status: BookingStatus = taken < event.maxPlayers ? seatStatusFor(event) : 'waitlisted'
 
     if (existing) {
       const revived = await repo.updateBooking(tx, existing.id, {
@@ -136,10 +142,10 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
     return created.id
   })
 
-  // TODO: когда появится модуль платежей — у брони в статусе pending должен
-  // быть срок на оплату, по истечении которого место возвращается в общий
-  // пул, а первый в очереди ожидания получает его. Сейчас неоплаченная
-  // бронь держит место бессрочно.
+  // TODO: у брони в статусе pending должен быть срок на оплату, по истечении
+  // которого место возвращается в общий пул, а первый в очереди ожидания
+  // получает его. Нужен планировщик фоновых задач — его в проекте пока нет.
+  // Сейчас неоплаченная бронь держит место бессрочно.
 
   return getById(bookingId, actor)
 }
@@ -174,7 +180,7 @@ export const cancel = async (
     throw new ConflictError('Событие уже началось, бронь не отменить')
   }
 
-  await repo.transaction(async (tx) => {
+  const wasPaid = await repo.transaction(async (tx) => {
     await repo.lockEvent(tx, booking.eventId)
 
     /**
@@ -186,38 +192,32 @@ export const cancel = async (
     if (!fresh) throw new NotFoundError('Бронь не найдена')
     if (!isActive(fresh.status)) throw new ConflictError('Бронь уже отменена')
 
-    const freedSeat = holdsSeat(fresh.status)
-
     await repo.updateBooking(tx, fresh.id, {
       status: 'cancelled',
       cancelledAt: new Date(),
       cancelledReason: input.reason ?? null,
     })
 
-    // TODO: оплаченную бронь мало отменить — деньги надо вернуть.
-    // Появится вместе с модулем платежей: статус refunded ставит вебхук
-    // провайдера после подтверждения возврата, а не этот код.
-    if (fresh.status === 'paid') {
-      logger.warn(
-        { bookingId: fresh.id, eventId: fresh.eventId },
-        'Отменена оплаченная бронь — возврат средств пока не реализован',
-      )
+    if (holdsSeat(fresh.status)) {
+      await promoteFromWaitlist(tx, booking.event)
     }
 
-    if (!freedSeat) return
-
-    const next = await repo.findFirstWaitlisted(tx, booking.eventId)
-    if (!next) return
-
-    await repo.updateBooking(tx, next.id, { status: 'pending' })
-    logger.info(
-      { bookingId: next.id, eventId: booking.eventId },
-      'Место освободилось, первый в очереди переведён в оплату',
-    )
-
-    // TODO: письмо игроку о том, что место освободилось и его нужно
-    // оплатить. Появится вместе с модулем уведомлений.
+    return fresh.status === 'paid'
   })
+
+  /**
+   * Деньги возвращаются ПОСЛЕ транзакции: это запрос к внешнему сервису,
+   * и держать на время него блокировку события и соединение с базой
+   * незачем. Бронь при этом остаётся `cancelled` — в `refunded` её
+   * переведёт вебхук провайдера, когда возврат действительно пройдёт.
+   *
+   * У бесплатного события платежа нет — `refundBooking` это увидит и
+   * ничего не сделает. Смотреть на цену события здесь нельзя: её могли
+   * поменять уже после оплаты.
+   */
+  if (wasPaid) {
+    await refundBooking(booking.id)
+  }
 
   return getById(id, actor)
 }
@@ -227,15 +227,27 @@ export const cancel = async (
  * отменяет само событие: оставлять людей записанными на то, чего не будет,
  * нельзя.
  *
- * Блокировка здесь не нужна: это один запрос UPDATE, база выполняет его
- * атомарно сама. Новые брони на отменённое событие не пройдут проверку в
- * `assertBookable`.
+ * Оплаченным броням деньги возвращаются целиком. Список оплаченных
+ * снимается в той же транзакции, что и отмена, под блокировкой события:
+ * иначе бронь, оплаченная между «посмотрели» и «отменили», осталась бы
+ * отменённой без возврата.
  */
 export const cancelAllForEvent = async (eventId: string): Promise<number> => {
-  const count = await repo.cancelActiveBookingsOfEvent(eventId, 'Организатор отменил событие')
+  const { count, paidBookingIds } = await repo.transaction(async (tx) => {
+    await repo.lockEvent(tx, eventId)
+    return repo.cancelActiveBookingsOfEvent(tx, eventId, 'Организатор отменил событие')
+  })
 
   if (count > 0) {
-    logger.info({ eventId, count }, 'Брони отменены вместе с событием')
+    logger.info(
+      { eventId, count, refunds: paidBookingIds.length },
+      'Брони отменены вместе с событием',
+    )
+  }
+
+  /** По одному, а не параллельно: не нужно засыпать провайдера пачкой запросов. */
+  for (const bookingId of paidBookingIds) {
+    await refundBooking(bookingId)
   }
 
   return count

@@ -93,7 +93,20 @@ export interface PaymentMethodOption {
   method: PaymentMethod
   /** Комиссия в базисных пунктах: 300 = 3%. */
   commissionBps: number
+  /** Принимает ли этот способ подключённый платёжный провайдер. */
   available: boolean
+  /**
+   * Готовый расчёт суммы для этого способа. Клиент показывает его как есть
+   * и ничего не пересчитывает: процент из `commissionBps` — для подписи,
+   * а не для арифметики.
+   */
+  breakdown: PriceBreakdownDto
+}
+
+/** Ответ на «сколько я заплачу» — по всем способам сразу. */
+export interface PaymentQuote {
+  bookingId: string
+  options: PaymentMethodOption[]
 }
 
 export interface BookingDto {

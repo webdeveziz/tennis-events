@@ -46,7 +46,6 @@ const envSchema = z.object({
   PAYMENT_PROVIDER: z.enum(['mock', 'yookassa']).default('mock'),
   YOOKASSA_SHOP_ID: z.string().optional(),
   YOOKASSA_SECRET_KEY: z.string().optional(),
-  PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
   APP_PUBLIC_URL: z.url().default('http://localhost:5173'),
 })
@@ -77,7 +76,6 @@ if (env.PAYMENT_PROVIDER === 'yookassa') {
   const missing = [
     !env.YOOKASSA_SHOP_ID && 'YOOKASSA_SHOP_ID',
     !env.YOOKASSA_SECRET_KEY && 'YOOKASSA_SECRET_KEY',
-    !env.PAYMENT_WEBHOOK_SECRET && 'PAYMENT_WEBHOOK_SECRET',
   ].filter(Boolean)
 
   if (missing.length > 0) {
@@ -87,4 +85,14 @@ if (env.PAYMENT_PROVIDER === 'yookassa') {
     )
     process.exit(1)
   }
+}
+
+/**
+ * Заглушка в продакшене — это бесплатные места для всех: на её «платёжной
+ * странице» кнопка «оплатить» ничего не списывает. Такую конфигурацию
+ * лучше не дать запустить вовсе, чем обнаружить по выручке.
+ */
+if (env.PAYMENT_PROVIDER === 'mock' && isProduction) {
+  console.error('\nPAYMENT_PROVIDER=mock в продакшене запрещён. Подключи yookassa.\n')
+  process.exit(1)
 }

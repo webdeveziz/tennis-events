@@ -1,7 +1,8 @@
 import type { Booking, Event, Payment, User } from '@prisma/client'
-import type { BookingDto, EventBookingDto, PaymentDto } from '@tennis/shared'
+import type { BookingDto, EventBookingDto } from '@tennis/shared'
 import { toPublicUser } from '../../auth/dto/auth.dto.js'
 import { toEventListItem } from '../../events/dto/event.dto.js'
+import { toPaymentDto } from '../../payments/dto/payment.dto.js'
 
 /**
  * Отображение брони из базы в ответ API.
@@ -23,25 +24,6 @@ export type BookingWithEvent = Booking & {
 
 /** Бронь вместе с игроком: то, что видит организатор в списке записавшихся. */
 export type BookingWithUser = Booking & { user: User }
-
-const toPaymentDto = (payment: Payment): PaymentDto => ({
-  id: payment.id,
-  status: payment.status,
-  method: payment.method,
-  /**
-   * Разложение суммы берётся из строки платежа, а не считается заново.
-   * Тариф провайдера может измениться завтра, а в чеке должна остаться
-   * та сумма, которую человек видел при оплате.
-   */
-  breakdown: {
-    base: payment.baseKopecks,
-    commission: payment.commissionKopecks,
-    total: payment.totalKopecks,
-    method: payment.method,
-  },
-  confirmationUrl: payment.confirmationUrl,
-  createdAt: payment.createdAt.toISOString(),
-})
 
 /**
  * Номера в очереди ожидания: идентификатор брони → позиция, начиная с 1.
