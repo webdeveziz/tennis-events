@@ -13,6 +13,7 @@ import { logger } from '../../lib/logger.js'
 import type { MockCheckoutOutcome } from '../../lib/payments/index.js'
 import { MockPaymentProvider, paymentProvider } from '../../lib/payments/index.js'
 import type { Actor } from '../../types/actor.js'
+import { isPaymentOverdue } from '../bookings/paymentDeadline.js'
 import { promoteFromWaitlist } from '../bookings/waitlist.js'
 import * as repo from './payments.repository.js'
 import type { BookingWithEventRow, PaymentRow } from './dto/payment.dto.js'
@@ -87,6 +88,12 @@ const assertPayable = (booking: BookingWithEventRow): void => {
   // Бронь бесплатного события сразу получает `paid`, сюда она не дойдёт.
   // Но цену могли обнулить уже после записи — тогда платить всё равно нечего.
   if (event.priceKopecks === 0) throw new ConflictError('Участие бесплатное, оплата не нужна')
+
+  // Фоновая задача отменяет просроченные брони раз в минуту. В эту минуту
+  // бронь ещё pending, но начинать по ней новую оплату уже нельзя.
+  if (isPaymentOverdue(booking, new Date())) {
+    throw new ConflictError('Срок оплаты истёк — место передано следующему в очереди')
+  }
 }
 
 const isAvailable = (method: PaymentMethod): boolean =>

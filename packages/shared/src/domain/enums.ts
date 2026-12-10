@@ -51,3 +51,10 @@ export const SEAT_HOLDING_STATUSES: readonly BookingStatus[] = ['pending', 'paid
 
 /** Статусы, при которых бронь считается завершённой и место освобождено. */
 export const RELEASED_STATUSES: readonly BookingStatus[] = ['cancelled', 'refunded']
+
+/**
+ * Причина отмены, которую ставит сама система, когда срок оплаты истёк.
+ * Машинный код, а не текст: интерфейс показывает по нему свою фразу на
+ * языке пользователя. Остальные причины отмены — свободный текст от людей.
+ */
+export const PAYMENT_EXPIRED_REASON = 'payment_expired'

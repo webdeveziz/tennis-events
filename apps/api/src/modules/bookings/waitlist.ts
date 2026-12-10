@@ -1,6 +1,7 @@
 import type { BookingStatus } from '@tennis/shared'
 import { logger } from '../../lib/logger.js'
 import * as repo from './bookings.repository.js'
+import { paymentDueAtFor } from './paymentDeadline.js'
 import type { Tx } from './bookings.repository.js'
 
 /**
@@ -28,6 +29,22 @@ export const seatStatusFor = (event: { priceKopecks: number }): BookingStatus =>
   event.priceKopecks === 0 ? 'paid' : 'pending'
 
 /**
+ * Поля брони, получившей место: статус и, если нужно платить, срок оплаты.
+ * Одна функция для записи и для перехода из очереди — чтобы срок не
+ * забыли проставить ни в одном из путей.
+ */
+export const seatFieldsFor = (
+  event: { priceKopecks: number; startsAt: Date },
+  now = new Date(),
+): { status: BookingStatus; paymentDueAt: Date | null } => {
+  const status = seatStatusFor(event)
+  return {
+    status,
+    paymentDueAt: status === 'pending' ? paymentDueAtFor(now, event.startsAt) : null,
+  }
+}
+
+/**
  * Отдать освободившееся место первому в очереди. Вызывается внутри
  * транзакции, которая уже держит блокировку события, — иначе место могли бы
  * одновременно получить двое.
@@ -36,12 +53,12 @@ export const seatStatusFor = (event: { priceKopecks: number }): BookingStatus =>
  */
 export const promoteFromWaitlist = async (
   tx: Tx,
-  event: { id: string; priceKopecks: number },
+  event: { id: string; priceKopecks: number; startsAt: Date },
 ): Promise<string | null> => {
   const next = await repo.findFirstWaitlisted(tx, event.id)
   if (!next) return null
 
-  await repo.updateBooking(tx, next.id, { status: seatStatusFor(event) })
+  await repo.updateBooking(tx, next.id, seatFieldsFor(event))
   logger.info(
     { bookingId: next.id, eventId: event.id },
     'Место освободилось и передано первому в очереди',

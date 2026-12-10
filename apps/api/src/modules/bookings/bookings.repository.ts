@@ -1,12 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { SEAT_HOLDING_STATUSES } from '@tennis/shared'
 import { prisma } from '../../db/prisma.js'
-import type {
-  BookingRow,
-  BookingWithEvent,
-  BookingWithUser,
-  EventRow,
-} from './dto/booking.dto.js'
+import type { BookingRow, BookingWithEvent, BookingWithUser, EventRow } from './dto/booking.dto.js'
 
 /**
  * Доступ к данным домена броней.
@@ -214,3 +209,44 @@ export const cancelActiveBookingsOfEvent = async (
 
   return { count, paidBookingIds: paid.map((booking) => booking.id) }
 }
+
+/** Попытки оплаты, которые ещё могут закончиться списанием. */
+const IN_FLIGHT_PAYMENT = {
+  status: { in: ['pending', 'processing'] },
+} satisfies Prisma.PaymentWhereInput
+
+/**
+ * Кандидаты на отмену по сроку оплаты: бронь ждёт оплаты, срок прошёл, и
+ * нет свежей попытки оплаты (человек, возможно, сейчас на странице банка).
+ *
+ * Это только кандидаты: каждый перепроверяется под блокировкой события —
+ * между этим запросом и отменой бронь могли успеть оплатить.
+ */
+export const findOverduePendingBookings = (
+  now: Date,
+  graceSince: Date,
+  take: number,
+): Promise<Array<{ id: string; eventId: string }>> =>
+  prisma.booking.findMany({
+    where: {
+      status: 'pending',
+      paymentDueAt: { lte: now },
+      payments: { none: { ...IN_FLIGHT_PAYMENT, createdAt: { gt: graceSince } } },
+    },
+    select: { id: true, eventId: true },
+    orderBy: { paymentDueAt: 'asc' },
+    take,
+  })
+
+export const findBookingWithEventInTx = (tx: Tx, id: string) =>
+  tx.booking.findUnique({ where: { id }, include: { event: true } })
+
+/** Есть ли у брони попытка оплаты, начатая после `since` и ещё не завершённая. */
+export const hasFreshInFlightPayment = async (
+  tx: Tx,
+  bookingId: string,
+  since: Date,
+): Promise<boolean> =>
+  (await tx.payment.count({
+    where: { bookingId, ...IN_FLIGHT_PAYMENT, createdAt: { gt: since } },
+  })) > 0

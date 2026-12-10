@@ -61,6 +61,8 @@ export const toBookingDto = (
   createdAt: booking.createdAt.toISOString(),
   notes: booking.notes,
   waitlistPosition: booking.status === 'waitlisted' ? waitlistPosition : null,
+  // Срок от прошлого ожидания оплаты может остаться в строке — наружу только у pending.
+  paymentDueAt: booking.status === 'pending' ? (booking.paymentDueAt?.toISOString() ?? null) : null,
   cancelledAt: booking.cancelledAt?.toISOString() ?? null,
   cancelledReason: booking.cancelledReason,
   payment: booking.payments[0] ? toPaymentDto(booking.payments[0]) : null,

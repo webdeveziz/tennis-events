@@ -63,6 +63,7 @@ export const en: Dictionary = {
     pay: 'Pay',
     openBooking: 'My booking',
     bookedPending: 'Your spot is held — payment pending',
+    bookedPendingUntil: 'Your spot is held until {{time}} — payment pending',
     bookedPaid: 'You are in',
     bookedWaitlisted: 'You are on the waitlist',
     closed: 'Registration is closed',
@@ -111,6 +112,10 @@ export const en: Dictionary = {
     recheck: 'Check again',
     paymentFailed: 'Payment failed. Try again or choose another method.',
     pendingHint: 'Your spot is held, but it is only confirmed after payment.',
+    pendingUntil:
+      'Your spot is held until {{time}}. If you do not pay by then, it goes to the next person on the waitlist.',
+    expired:
+      'The payment deadline passed and the spot went to the next person on the waitlist. You can join again.',
     paid: 'Your spot is confirmed. See you on court!',
     refundInProgress: 'Booking cancelled. The refund is on its way — it usually takes a few days.',
     refunded: 'Money refunded.',

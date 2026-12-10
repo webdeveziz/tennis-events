@@ -58,9 +58,7 @@ export const toEventDetail = (
   event: EventWithParticipants,
   viewerId: string | null,
 ): EventDetail => {
-  const holding = event.bookings.filter((booking) =>
-    SEAT_HOLDING_STATUSES.includes(booking.status),
-  )
+  const holding = event.bookings.filter((booking) => SEAT_HOLDING_STATUSES.includes(booking.status))
 
   const viewerBooking = viewerId
     ? event.bookings.find((booking) => booking.userId === viewerId)
@@ -73,7 +71,14 @@ export const toEventDetail = (
     /** В списке участников — только те, кто реально занимает место. */
     participants: holding.map((booking) => toPublicUser(booking.user)),
     viewerBooking: viewerBooking
-      ? { id: viewerBooking.id, status: viewerBooking.status }
+      ? {
+          id: viewerBooking.id,
+          status: viewerBooking.status,
+          paymentDueAt:
+            viewerBooking.status === 'pending'
+              ? (viewerBooking.paymentDueAt?.toISOString() ?? null)
+              : null,
+        }
       : null,
   }
 }

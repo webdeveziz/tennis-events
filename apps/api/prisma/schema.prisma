@@ -144,6 +144,11 @@ model Booking {
   cancelledAt     DateTime? @db.Timestamptz(3)
   cancelledReason String?
 
+  /// До какого момента нужно оплатить бронь в статусе pending. Не оплатил —
+  /// бронь отменяется, место уходит следующему в очереди. Для остальных
+  /// статусов поле не имеет смысла и может остаться от прошлого.
+  paymentDueAt DateTime? @db.Timestamptz(3)
+
   event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   payments Payment[]
@@ -156,6 +161,8 @@ model Booking {
   @@unique([eventId, userId])
   @@index([userId, status])
   @@index([eventId, status])
+  /// Поиск просроченных броней раз в минуту — по статусу и сроку.
+  @@index([status, paymentDueAt])
 }
 
 model Payment {

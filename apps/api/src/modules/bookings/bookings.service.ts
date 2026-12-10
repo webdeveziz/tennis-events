@@ -8,14 +8,16 @@ import type {
   EventBookingDto,
   Paginated,
 } from '@tennis/shared'
-import { RELEASED_STATUSES, SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import { PAYMENT_EXPIRED_REASON, RELEASED_STATUSES, SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import { EXPIRY_BATCH_SIZE } from '../../config/booking.js'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
 import { logger } from '../../lib/logger.js'
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
 import { refundBooking } from '../payments/index.js'
 import * as repo from './bookings.repository.js'
-import { promoteFromWaitlist, seatStatusFor } from './waitlist.js'
+import { graceCutoff, isPaymentOverdue } from './paymentDeadline.js'
+import { promoteFromWaitlist, seatFieldsFor } from './waitlist.js'
 import type { BookingWithEvent, EventRow } from './dto/booking.dto.js'
 import { buildWaitlistPositions, toBookingDto, toEventBookingDto } from './dto/booking.dto.js'
 
@@ -112,11 +114,14 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
      * защищает.
      */
     const taken = await repo.countHeldSeats(tx, event.id)
-    const status: BookingStatus = taken < event.maxPlayers ? seatStatusFor(event) : 'waitlisted'
+    const seat =
+      taken < event.maxPlayers
+        ? seatFieldsFor(event)
+        : { status: 'waitlisted' as BookingStatus, paymentDueAt: null }
 
     if (existing) {
       const revived = await repo.updateBooking(tx, existing.id, {
-        status,
+        ...seat,
         notes: input.notes ?? null,
         cancelledAt: null,
         cancelledReason: null,
@@ -135,17 +140,12 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
     const created = await repo.createBooking(tx, {
       event: { connect: { id: event.id } },
       user: { connect: { id: actor.id } },
-      status,
+      ...seat,
       notes: input.notes ?? null,
     })
 
     return created.id
   })
-
-  // TODO: у брони в статусе pending должен быть срок на оплату, по истечении
-  // которого место возвращается в общий пул, а первый в очереди ожидания
-  // получает его. Нужен планировщик фоновых задач — его в проекте пока нет.
-  // Сейчас неоплаченная бронь держит место бессрочно.
 
   return getById(bookingId, actor)
 }
@@ -223,6 +223,62 @@ export const cancel = async (
 }
 
 /**
+ * Отменить брони, не оплаченные вовремя, и отдать их места очереди.
+ *
+ * Вызывается раз в минуту из server.ts (см. lib/scheduler.ts), а не по
+ * запросу пользователя: срок истекает сам, и ждать, пока кто-то откроет
+ * страницу, нельзя — место нужно следующему в очереди уже сейчас.
+ *
+ * Каждая бронь обрабатывается в своей транзакции под блокировкой события
+ * и перед отменой перепроверяется: между поиском и отменой её могли успеть
+ * оплатить. Благодаря этому функцию безопасно запускать параллельно с
+ * нескольких экземпляров API — одну бронь дважды не отменят.
+ *
+ * Бронь, по которой недавно начали оплату, не трогаем: человек может
+ * стоять на странице банка. Если оплата всё же придёт после отмены,
+ * платёжный модуль вернёт деньги автоматически.
+ *
+ * Возвращает число отменённых броней.
+ */
+export const expireOverdueBookings = async (now = new Date()): Promise<number> => {
+  const since = graceCutoff(now)
+  const candidates = await repo.findOverduePendingBookings(now, since, EXPIRY_BATCH_SIZE)
+  let expired = 0
+
+  for (const candidate of candidates) {
+    try {
+      const done = await repo.transaction(async (tx) => {
+        await repo.lockEvent(tx, candidate.eventId)
+
+        const booking = await repo.findBookingWithEventInTx(tx, candidate.id)
+        if (!booking || !isPaymentOverdue(booking, now)) return false
+        if (await repo.hasFreshInFlightPayment(tx, booking.id, since)) return false
+
+        await repo.updateBooking(tx, booking.id, {
+          status: 'cancelled',
+          cancelledAt: now,
+          cancelledReason: PAYMENT_EXPIRED_REASON,
+        })
+        await promoteFromWaitlist(tx, booking.event)
+        return true
+      })
+
+      if (done) expired += 1
+    } catch (error) {
+      // Одна сломанная бронь не должна останавливать остальные.
+      logger.error(
+        { err: error, bookingId: candidate.id },
+        'Не удалось отменить просроченную бронь',
+      )
+    }
+  }
+
+  if (expired > 0) logger.info({ expired }, 'Отменены брони с истёкшим сроком оплаты')
+
+  return expired
+}
+
+/**
  * Отмена всех броней события. Зовётся из домена событий, когда организатор
  * отменяет само событие: оставлять людей записанными на то, чего не будет,
  * нельзя.
@@ -255,16 +311,11 @@ export const cancelAllForEvent = async (eventId: string): Promise<number> => {
 
 /** Бронь видит её владелец, организатор события и администратор. */
 const canSee = (booking: BookingWithEvent, actor: Actor): boolean =>
-  actor.role === 'admin' ||
-  booking.userId === actor.id ||
-  booking.event.organizerId === actor.id
+  actor.role === 'admin' || booking.userId === actor.id || booking.event.organizerId === actor.id
 
 const canCancel = canSee
 
-const requireVisibleBooking = async (
-  id: string,
-  actor: Actor,
-): Promise<BookingWithEvent> => {
+const requireVisibleBooking = async (id: string, actor: Actor): Promise<BookingWithEvent> => {
   const booking = await repo.findBookingById(id)
   if (!booking) throw new NotFoundError('Бронь не найдена')
 
@@ -331,10 +382,7 @@ const waitlistPositionsFor = async (bookings: BookingWithEvent[]): Promise<Map<s
  * Здесь, в отличие от карточки события, отдаются телефоны: организатору
  * надо с кем-то связаться, если корт перенесли. Поэтому доступ строгий.
  */
-export const listForEvent = async (
-  eventId: string,
-  actor: Actor,
-): Promise<EventBookingDto[]> => {
+export const listForEvent = async (eventId: string, actor: Actor): Promise<EventBookingDto[]> => {
   const event = await repo.findEventById(eventId)
   if (!event) throw new NotFoundError('Событие не найдено')
 

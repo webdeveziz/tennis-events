@@ -244,12 +244,21 @@ const main = async (): Promise<void> => {
   const beginners = savedEvents[2]!
   const past = savedEvents[5]!
 
+  /**
+   * Срок оплаты демо-брони — сутки, а не настоящие 30 минут: иначе через
+   * полчаса после сидов фоновая задача отменила бы её, и состояние «ждёт
+   * оплаты» было бы негде посмотреть. Но не позже начала события.
+   */
+  const demoPaymentDueAt = new Date(
+    Math.min(Date.now() + 24 * 60 * 60 * 1000, evening.startsAt.getTime()),
+  )
+
   /** Разные состояния броней — чтобы на фронте было что отрисовывать. */
   await prisma.booking.createMany({
     data: [
       { eventId: evening.id, userId: nik.id, status: 'paid' },
       { eventId: evening.id, userId: pavel.id, status: 'paid' },
-      { eventId: evening.id, userId: anna.id, status: 'pending' },
+      { eventId: evening.id, userId: anna.id, status: 'pending', paymentDueAt: demoPaymentDueAt },
       { eventId: morning.id, userId: pavel.id, status: 'paid' },
       { eventId: beginners.id, userId: anna.id, status: 'paid' },
       { eventId: past.id, userId: nik.id, status: 'paid' },

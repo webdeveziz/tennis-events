@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useErrorText } from '@/hooks/useErrorText'
 import { useManagers } from '@/hooks/useManagers'
 import { useStore } from '@/hooks/useStore'
+import { formatDateTime } from '@/utils/format'
 
 /**
  * Что пользователь может сделать с событием прямо сейчас.
@@ -15,7 +16,7 @@ import { useStore } from '@/hooks/useStore'
 export const EventActions = observer(() => {
   const { eventDetails, bookings } = useStore()
   const { bookingFlow } = useManagers()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const errorText = useErrorText()
   const navigate = useNavigate()
 
@@ -27,7 +28,11 @@ export const EventActions = observer(() => {
 
   if (booking && openBooking) {
     const text = {
-      pending: t('event.bookedPending'),
+      pending: booking.paymentDueAt
+        ? t('event.bookedPendingUntil', {
+            time: formatDateTime(booking.paymentDueAt, i18n.language),
+          })
+        : t('event.bookedPending'),
       paid: t('event.bookedPaid'),
       waitlisted: t('event.bookedWaitlisted'),
     }[booking.status as 'pending' | 'paid' | 'waitlisted']

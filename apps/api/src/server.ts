@@ -2,6 +2,9 @@ import { createApp } from './app.js'
 import { env } from './config/env.js'
 import { logger } from './lib/logger.js'
 import { disconnectPrisma, prisma } from './db/prisma.js'
+import { EXPIRY_SWEEP_INTERVAL_MS } from './config/booking.js'
+import { startRecurringTask } from './lib/scheduler.js'
+import { expireOverdueBookings } from './modules/bookings/index.js'
 
 /**
  * Точка входа.
@@ -33,8 +36,18 @@ const start = async (): Promise<void> => {
     logger.info(`API слушает http://localhost:${env.PORT} (${env.NODE_ENV})`)
   })
 
+  /**
+   * Фоновая задача: брони, не оплаченные вовремя, отменяются, а их места
+   * уходят следующим в очереди. Раз в минуту, внутри этого же процесса.
+   */
+  const stopExpiry = startRecurringTask('expire-overdue-bookings', EXPIRY_SWEEP_INTERVAL_MS, () =>
+    expireOverdueBookings(),
+  )
+
   const shutdown = (signal: string): void => {
     logger.info(`Получен ${signal}, останавливаюсь`)
+    // Новые проходы не начинаем; текущий успеет закончиться, пока закрываются соединения.
+    stopExpiry()
 
     server.close(async () => {
       await disconnectPrisma()

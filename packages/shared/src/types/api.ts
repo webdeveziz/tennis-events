@@ -79,7 +79,12 @@ export interface EventDetail extends EventListItem {
   organizer: PublicUser
   participants: PublicUser[]
   /** Заполняется только для авторизованного пользователя. */
-  viewerBooking: { id: string; status: BookingStatus } | null
+  viewerBooking: {
+    id: string
+    status: BookingStatus
+    /** До какого момента оплатить — только у `pending`, иначе null. */
+    paymentDueAt: string | null
+  } | null
 }
 
 export interface PriceBreakdownDto {
@@ -120,6 +125,12 @@ export interface BookingDto {
    * `waitlisted` — у остальных null.
    */
   waitlistPosition: number | null
+  /**
+   * До какого момента оплатить. Заполняется только у брони `pending` — у
+   * остальных null. Не оплатил вовремя — бронь отменяется с причиной
+   * `PAYMENT_EXPIRED_REASON`, место уходит следующему в очереди.
+   */
+  paymentDueAt: string | null
   /** Когда и почему бронь отменили. У действующей брони — null. */
   cancelledAt: string | null
   cancelledReason: string | null

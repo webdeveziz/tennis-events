@@ -280,7 +280,7 @@ Authorization: Bearer <accessToken>
   "description": "Классическая американка…",
   "organizer": { "id": "…", "displayName": "Марина Белова", "avatarUrl": null, "level": "advanced", "rating": 1780 },
   "participants": [ { "id": "…", "displayName": "Ник Соколов", "avatarUrl": null, "level": "intermediate", "rating": 1350 } ],
-  "viewerBooking": { "id": "…", "status": "paid" }
+  "viewerBooking": { "id": "…", "status": "paid", "paymentDueAt": null }
 }
 ```
 
@@ -415,6 +415,7 @@ cancelled | refunded ──записаться снова──▶ pending | pa
   "waitlistPosition": 3,
   "event": { "id": "…", "title": "…", "takenSeats": 8, "maxPlayers": 8, "…": "…" },
   "notes": "Приеду сразу с работы",
+  "paymentDueAt": null,
   "cancelledAt": null,
   "cancelledReason": null,
   "payment": null,
@@ -423,6 +424,13 @@ cancelled | refunded ──записаться снова──▶ pending | pa
 ```
 
 `waitlistPosition` заполняется только у статуса `waitlisted`, у остальных — `null`.
+
+`paymentDueAt` — до какого момента оплатить; заполняется только у статуса `pending`. Обычно через
+30 минут, но не позже начала события. Не оплатил — бронь отменяется с
+`cancelledReason: "payment_expired"` (константа `PAYMENT_EXPIRED_REASON` в `@tennis/shared`), а
+место уходит первому в очереди. Правило целиком — в [03-domain.md](03-domain.md#срок-оплаты).
+
+Тот же срок приходит в карточке события: `viewerBooking.paymentDueAt`.
 
 **404** — события нет; а также если событие в черновике или отменено, а смотрит посторонний.
 **409** — вы уже записаны, событие не опубликовано, отменено, прошло или уже началось.
@@ -602,7 +610,7 @@ pending ──▶ processing ──▶ succeeded ──▶ refunded
 **403** — бронь видна (вы организатор или администратор), но оплатить её может только владелец.
 **404** — брони нет или она чужая.
 **409** — бронь в листе ожидания, уже оплачена или отменена; событие отменено или началось;
-участие бесплатное.
+участие бесплатное; срок оплаты истёк.
 
 ---
 
@@ -684,6 +692,4 @@ pending ──▶ processing ──▶ succeeded ──▶ refunded
 
 ## Ещё не реализовано
 
-- срок на оплату брони `pending`, по истечении которого место возвращается в общий пул (нужен
-  планировщик фоновых задач);
 - уведомления игроку о том, что место освободилось.

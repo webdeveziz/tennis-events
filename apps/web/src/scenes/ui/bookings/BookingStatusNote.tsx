@@ -1,7 +1,9 @@
 import { Alert } from 'antd'
 import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
+import { PAYMENT_EXPIRED_REASON } from '@tennis/shared'
 import { useStore } from '@/hooks/useStore'
+import { formatDateTime } from '@/utils/format'
 
 /**
  * Пояснение к состоянию брони: что произошло и что делать дальше.
@@ -9,7 +11,7 @@ import { useStore } from '@/hooks/useStore'
  */
 export const BookingStatusNote = observer(() => {
   const { bookingDetails } = useStore()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   const booking = bookingDetails.booking
   if (!booking) return null
@@ -45,12 +47,31 @@ export const BookingStatusNote = observer(() => {
     case 'refunded':
       return <Alert type="info" showIcon title={t('booking.refunded')} />
     case 'cancelled':
-      return <Alert type="info" showIcon title={t('booking.cancelled')} />
-    case 'pending':
-      return booking.payment?.status === 'failed' ? (
-        <Alert type="error" showIcon title={t('booking.paymentFailed')} />
+      // Отмену по сроку оплаты сделала система — объясняем, что произошло.
+      return booking.cancelledReason === PAYMENT_EXPIRED_REASON ? (
+        <Alert type="warning" showIcon title={t('booking.expired')} />
       ) : (
-        <Alert type="warning" showIcon title={t('booking.pendingHint')} />
+        <Alert type="info" showIcon title={t('booking.cancelled')} />
+      )
+    case 'pending':
+      if (booking.payment?.status === 'failed') {
+        return <Alert type="error" showIcon title={t('booking.paymentFailed')} />
+      }
+      if (bookingDetails.isPaymentOverdue) {
+        return <Alert type="warning" showIcon title={t('booking.expired')} />
+      }
+      return (
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            booking.paymentDueAt
+              ? t('booking.pendingUntil', {
+                  time: formatDateTime(booking.paymentDueAt, i18n.language),
+                })
+              : t('booking.pendingHint')
+          }
+        />
       )
   }
 })

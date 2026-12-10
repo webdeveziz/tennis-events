@@ -61,7 +61,16 @@ export class BookingDetailsStore {
   }
 
   get canPay(): boolean {
-    return this.booking?.status === 'pending' && this.isUpcoming
+    return this.booking?.status === 'pending' && this.isUpcoming && !this.isPaymentOverdue
+  }
+
+  /**
+   * Срок оплаты прошёл. Сервер отменит такую бронь в течение минуты, а пока
+   * не даём начать оплату, которую он всё равно отклонит.
+   */
+  get isPaymentOverdue(): boolean {
+    const due = this.booking?.paymentDueAt
+    return due !== null && due !== undefined && new Date(due).getTime() <= Date.now()
   }
 
   get canCancel(): boolean {
