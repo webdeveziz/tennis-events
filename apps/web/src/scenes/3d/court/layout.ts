@@ -1,4 +1,4 @@
-import { COURT, FLOODLIGHTS, STADIUM } from './courtConfig'
+import { COURT, CROWD, FLOODLIGHTS, STADIUM } from './courtConfig'
 
 /**
  * Геометрия стадиона, вычисленная из конфига: где борта, где начинаются
@@ -41,3 +41,38 @@ export const towerPositions: Array<[number, number]> = [
   [-(outer.halfX + FLOODLIGHTS.outset), -stands.halfZ * 0.5],
   [outer.halfX + FLOODLIGHTS.outset, -stands.halfZ * 0.5],
 ]
+
+/**
+ * Высота самой высокой точки стадиона над местом (x, z): ступень трибуны
+ * вместе со зрителями на ней или парапет. Вне трибун — 0.
+ *
+ * Нужна камере: облетая корт, она не должна заходить внутрь трибуны или
+ * смотреть на корт сквозь неё (см. cameraPath.ts).
+ */
+export const standSurfaceHeight = (x: number, z: number): number => {
+  const ax = Math.abs(x)
+  const az = Math.abs(z)
+  const parapetTop = stands.height + STADIUM.parapet
+  // Парапет стоит сразу за последним рядом, толщиной 0,4 м.
+  const parapetDepth = 0.4
+
+  /** Высота над рядом, в который попадает точка на расстоянии `fromStart` от первого ряда. */
+  const rowTop = (fromStart: number): number => {
+    const row = Math.min(STADIUM.rows - 1, Math.floor(fromStart / STADIUM.rowDepth))
+    return (row + 1) * STADIUM.rowRise + CROWD.maxHeight
+  }
+
+  // Боковые трибуны: вдоль длинной стороны корта.
+  if (ax <= stands.halfX) {
+    if (az >= stands.halfZ && az < outer.halfZ) return rowTop(az - stands.halfZ)
+    if (az >= outer.halfZ && az <= outer.halfZ + parapetDepth) return parapetTop
+  }
+
+  // Трибуны за задними линиями.
+  if (az <= stands.halfZ) {
+    if (ax >= stands.halfX && ax < outer.halfX) return rowTop(ax - stands.halfX)
+    if (ax >= outer.halfX && ax <= outer.halfX + parapetDepth) return parapetTop
+  }
+
+  return 0
+}

@@ -27,6 +27,7 @@ import { createNet } from './objects/createNet'
 import { createSky, sunDirectionFor } from './objects/createSky'
 import { createStadium } from './objects/createStadium'
 import type { QualityLevel, QualitySettings } from './quality'
+import { cameraPositionAt } from './cameraPath'
 import { ballStateAt } from './rally'
 
 export interface CourtSceneOptions {
@@ -337,20 +338,9 @@ export class CourtScene {
   }
 
   private updateCamera(time: number): void {
-    const still = this.reducedMotion
-    const angle = still
-      ? 0
-      : CAMERA.orbitAngle * Math.sin((time / CAMERA.orbitPeriod) * Math.PI * 2)
-    const breath = still
-      ? 0
-      : CAMERA.heightBreath * Math.sin((time / CAMERA.heightPeriod) * Math.PI * 2)
-
-    const radius = CAMERA.radius
-    this.camera.position.set(
-      Math.sin(angle) * radius,
-      CAMERA.height + breath,
-      Math.cos(angle) * radius,
-    )
+    // Траектория — в cameraPath.ts: там её проверяет тест на всём облёте.
+    const position = cameraPositionAt(time, this.reducedMotion)
+    this.camera.position.set(position.x, position.y, position.z)
 
     // Взгляд чуть-чуть следует за мячом — как оператор трансляции.
     const ball = ballStateAt(time)
