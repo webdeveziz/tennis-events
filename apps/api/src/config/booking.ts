@@ -18,3 +18,6 @@ export const EXPIRY_SWEEP_INTERVAL_MS = 60_000
 
 /** Сколько просроченных броней обрабатывать за один проход. */
 export const EXPIRY_BATCH_SIZE = 100
+
+/** За сколько минут до конца срока оплаты напомнить игроку. */
+export const PAYMENT_REMINDER_MINUTES = 10

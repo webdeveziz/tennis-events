@@ -27,3 +27,9 @@ export const BOOKINGS_PAGE_SIZE = 10
  */
 export const PAYMENT_POLL_INTERVAL_MS = 2_000
 export const PAYMENT_POLL_ATTEMPTS = 30
+
+/**
+ * Как часто колокольчик спрашивает сервер о новых уведомлениях. Чаще не
+ * нужно: срочное (место из очереди) дублируется письмом.
+ */
+export const NOTIFICATIONS_POLL_INTERVAL_MS = 30_000

@@ -2,6 +2,7 @@ import type {
   BookingStatus,
   EventFormat,
   EventStatus,
+  NotificationType,
   PaymentMethod,
   PaymentStatus,
   PlayerLevel,
@@ -170,4 +171,38 @@ export interface AuthResponse {
   /** Access-токен короткоживущий; refresh приходит httpOnly-кукой и в теле не передаётся. */
   accessToken: string
   expiresIn: number
+}
+
+/**
+ * Подробности уведомления — всё, что нужно для текста и ссылки. Набор полей
+ * зависит от типа: у места из очереди есть срок оплаты, у возврата — сумма.
+ * Название события хранится копией: если событие потом переименуют,
+ * уведомление останется таким, каким его получили.
+ */
+export interface NotificationData {
+  bookingId?: string
+  eventId?: string
+  eventTitle?: string
+  eventStartsAt?: string
+  /** Для seat_offered и payment_reminder — до какого момента оплатить. */
+  paymentDueAt?: string
+  /** Для seat_offered — место сразу закреплено, платить не нужно (бесплатное событие). */
+  confirmed?: boolean
+  /** Для payment_succeeded и refund_succeeded — сколько, в копейках. */
+  amountKopecks?: number
+}
+
+export interface NotificationDto {
+  id: string
+  type: NotificationType
+  data: NotificationData
+  createdAt: string
+  /** null — не прочитано. */
+  readAt: string | null
+}
+
+export interface NotificationList {
+  items: NotificationDto[]
+  /** Непрочитанных всего, а не только в этой выдаче. */
+  unreadCount: number
 }

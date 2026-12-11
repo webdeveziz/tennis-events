@@ -188,7 +188,8 @@ export const findWaitlistOrder = (
  * события: оставлять людей записанными на то, чего не будет, нельзя.
  *
  * Возвращает число затронутых броней (сервис пишет его в лог) и список
- * тех, что были оплачены, — им нужно вернуть деньги. Вызывать внутри
+ * тех, что были оплачены, — им нужно вернуть деньги. Ещё — всех затронутых:
+ * им уходит уведомление об отмене события. Вызывать внутри
  * транзакции с блокировкой события, иначе бронь, оплаченная между двумя
  * запросами ниже, потеряется из списка.
  */
@@ -196,10 +197,15 @@ export const cancelActiveBookingsOfEvent = async (
   tx: Tx,
   eventId: string,
   reason: string,
-): Promise<{ count: number; paidBookingIds: string[] }> => {
-  const paid = await tx.booking.findMany({
-    where: { eventId, status: 'paid' },
-    select: { id: true },
+): Promise<{
+  count: number
+  paidBookingIds: string[]
+  /** Кого затронула отмена — им нужно уведомление. */
+  cancelled: Array<{ id: string; userId: string }>
+}> => {
+  const active = await tx.booking.findMany({
+    where: { eventId, status: { in: ['pending', 'paid', 'waitlisted'] } },
+    select: { id: true, userId: true, status: true },
   })
 
   const { count } = await tx.booking.updateMany({
@@ -207,7 +213,11 @@ export const cancelActiveBookingsOfEvent = async (
     data: { status: 'cancelled', cancelledAt: new Date(), cancelledReason: reason },
   })
 
-  return { count, paidBookingIds: paid.map((booking) => booking.id) }
+  return {
+    count,
+    paidBookingIds: active.filter((booking) => booking.status === 'paid').map((booking) => booking.id),
+    cancelled: active.map(({ id, userId }) => ({ id, userId })),
+  }
 }
 
 /** Попытки оплаты, которые ещё могут закончиться списанием. */
@@ -266,4 +276,37 @@ export const closeUnconfirmedBookingsOfEvent = async (
     data: { status: 'cancelled', cancelledAt: at, cancelledReason: reason },
   })
   return count
+}
+
+/**
+ * Брони, которым пора напомнить про срок оплаты: ждут оплаты, срок истекает
+ * в ближайшие минуты, напоминание ещё не отправлялось.
+ */
+export const findBookingsDueForReminder = (
+  now: Date,
+  until: Date,
+  take: number,
+): Promise<Array<{ id: string }>> =>
+  prisma.booking.findMany({
+    where: {
+      status: 'pending',
+      paymentReminderSentAt: null,
+      paymentDueAt: { gt: now, lte: until },
+    },
+    select: { id: true },
+    orderBy: { paymentDueAt: 'asc' },
+    take,
+  })
+
+/**
+ * Отметить, что напоминание отправлено, — атомарно. Условие повторяется в
+ * UPDATE, поэтому при запуске с нескольких экземпляров API напоминание
+ * получит только один: второй UPDATE изменит ноль строк.
+ */
+export const claimPaymentReminder = async (tx: Tx, id: string, now: Date): Promise<boolean> => {
+  const { count } = await tx.booking.updateMany({
+    where: { id, status: 'pending', paymentReminderSentAt: null, paymentDueAt: { gt: now } },
+    data: { paymentReminderSentAt: now },
+  })
+  return count > 0
 }

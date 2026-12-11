@@ -4,8 +4,10 @@ import { logger } from './lib/logger.js'
 import { disconnectPrisma, prisma } from './db/prisma.js'
 import { EXPIRY_SWEEP_INTERVAL_MS } from './config/booking.js'
 import { COMPLETE_SWEEP_INTERVAL_MS } from './config/events.js'
+import { EMAIL_SWEEP_INTERVAL_MS } from './config/notifications.js'
 import { startRecurringTask } from './lib/scheduler.js'
-import { expireOverdueBookings } from './modules/bookings/index.js'
+import { expireOverdueBookings, remindUpcomingDeadlines } from './modules/bookings/index.js'
+import { sendPendingEmails } from './modules/notifications/index.js'
 import { completeFinishedEvents } from './modules/events/index.js'
 
 /**
@@ -40,8 +42,10 @@ const start = async (): Promise<void> => {
 
   /**
    * Фоновые задачи — раз в минуту, внутри этого же процесса (lib/scheduler.ts):
-   *  - брони, не оплаченные вовремя, отменяются, их места уходят очереди;
-   *  - закончившиеся события переводятся в completed.
+   *  - брони, не оплаченные вовремя, отменяются, их места уходят очереди,
+   *    а тем, у кого срок вот-вот истечёт, уходит напоминание;
+   *  - закончившиеся события переводятся в completed;
+   *  - накопившиеся уведомления отправляются письмами (чаще — раз в 15 с).
    */
   const stopTasks = [
     startRecurringTask('expire-overdue-bookings', EXPIRY_SWEEP_INTERVAL_MS, () =>
@@ -49,6 +53,12 @@ const start = async (): Promise<void> => {
     ),
     startRecurringTask('complete-finished-events', COMPLETE_SWEEP_INTERVAL_MS, () =>
       completeFinishedEvents(),
+    ),
+    startRecurringTask('remind-payment-deadlines', EXPIRY_SWEEP_INTERVAL_MS, () =>
+      remindUpcomingDeadlines(),
+    ),
+    startRecurringTask('send-notification-emails', EMAIL_SWEEP_INTERVAL_MS, () =>
+      sendPendingEmails(),
     ),
   ]
 

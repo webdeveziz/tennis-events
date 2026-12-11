@@ -702,6 +702,55 @@ pending ──▶ processing ──▶ succeeded ──▶ refunded
 
 ---
 
-## Ещё не реализовано
+## Уведомления
 
-- уведомления игроку о том, что место освободилось.
+Все методы требуют входа и работают только с уведомлениями текущего пользователя: его
+идентификатор берётся из токена. Когда и о чём приходят уведомления — в
+[03-domain.md](03-domain.md#уведомления).
+
+### `GET /api/notifications`
+
+Последние 30 уведомлений, свежие сверху, и число непрочитанных всего.
+
+**200** — `NotificationList`:
+
+```json
+{
+  "items": [
+    {
+      "id": "…",
+      "type": "seat_offered",
+      "data": {
+        "bookingId": "…",
+        "eventId": "…",
+        "eventTitle": "Американка вечером",
+        "eventStartsAt": "…",
+        "paymentDueAt": "…",
+        "confirmed": false
+      },
+      "createdAt": "…",
+      "readAt": null
+    }
+  ],
+  "unreadCount": 1
+}
+```
+
+`type` — одно из `NOTIFICATION_TYPES` в `@tennis/shared`. Готового текста в ответе нет: его
+собирает клиент по типу и `data` на языке пользователя. Набор полей `data` зависит от типа
+(`NotificationData`): срок оплаты — у `seat_offered` и `payment_reminder`, сумма — у
+`payment_succeeded` и `refund_succeeded`.
+
+### `POST /api/notifications/:id/read`
+
+Отметить прочитанным. **204** всегда — и для уже прочитанного, и для чужого (оно просто не
+изменится): по ответу «не найдено» можно было бы перебирать чужие идентификаторы.
+
+### `POST /api/notifications/read-all`
+
+Отметить прочитанными все свои. **204**.
+
+### Заглушка: `GET /api/notifications/dev-mailbox`
+
+Есть только при `MAIL_PROVIDER=mock`. HTML-страница с последними 50 «отправленными» письмами —
+чтобы видеть текст писем без настоящей почты. Подробнее — в [01-setup.md](01-setup.md#почта).

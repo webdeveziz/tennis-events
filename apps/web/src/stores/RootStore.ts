@@ -1,9 +1,11 @@
+import { reaction } from 'mobx'
 import type { Services } from '@/services'
 import { AuthStore } from './AuthStore'
 import { BookingDetailsStore } from './BookingDetailsStore'
 import { BookingsStore } from './BookingsStore'
 import { EventDetailsStore } from './EventDetailsStore'
 import { EventsStore } from './EventsStore'
+import { NotificationsStore } from './NotificationsStore'
 import { PaymentStore } from './PaymentStore'
 
 /**
@@ -22,6 +24,7 @@ export class RootStore {
   readonly bookings: BookingsStore
   readonly bookingDetails: BookingDetailsStore
   readonly payment: PaymentStore
+  readonly notifications: NotificationsStore
 
   constructor(services: Services) {
     this.auth = new AuthStore(this, services.auth)
@@ -30,6 +33,7 @@ export class RootStore {
     this.bookings = new BookingsStore(this, services.bookings)
     this.bookingDetails = new BookingDetailsStore(this, services.bookings)
     this.payment = new PaymentStore(this, services.payments)
+    this.notifications = new NotificationsStore(this, services.notifications)
 
     /**
      * Подписка, а не запрос: конструктор по-прежнему ничего не грузит.
@@ -37,5 +41,16 @@ export class RootStore {
      * гостем сразу, а не после очередной непонятной ошибки.
      */
     services.session.onExpired(() => this.auth.handleSessionExpired())
+
+    /**
+     * Колокольчик опрашивает сервер, только пока пользователь вошёл. Это
+     * реакция на появление зависимости, а не запрос в конструкторе: при
+     * создании пользователь ещё неизвестен, и первая загрузка начнётся,
+     * когда сессия восстановится или пользователь войдёт.
+     */
+    reaction(
+      () => this.auth.isAuthenticated,
+      (signedIn) => (signedIn ? this.notifications.start() : this.notifications.stop()),
+    )
   }
 }

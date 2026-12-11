@@ -14,6 +14,7 @@ import { authRoutes } from './modules/auth/index.js'
 import { eventRoutes } from './modules/events/index.js'
 import { bookingRoutes } from './modules/bookings/index.js'
 import { paymentRoutes } from './modules/payments/index.js'
+import { notificationRoutes } from './modules/notifications/index.js'
 
 /**
  * Сборка Express-приложения.
@@ -106,6 +107,7 @@ export const createApp = () => {
   app.use('/api/bookings', bookingRoutes)
 
   app.use('/api/payments', paymentRoutes)
+  app.use('/api/notifications', notificationRoutes)
 
   /** Эти двое всегда последние и именно в таком порядке. */
   app.use(notFoundHandler)

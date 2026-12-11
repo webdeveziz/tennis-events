@@ -15,6 +15,7 @@ import { MockPaymentProvider, paymentProvider } from '../../lib/payments/index.j
 import type { Actor } from '../../types/actor.js'
 import { isPaymentOverdue } from '../bookings/paymentDeadline.js'
 import { promoteFromWaitlist } from '../bookings/waitlist.js'
+import { aboutBooking, notify } from '../notifications/index.js'
 import * as repo from './payments.repository.js'
 import type { BookingWithEventRow, PaymentRow } from './dto/payment.dto.js'
 import { toPaymentDto } from './dto/payment.dto.js'
@@ -303,6 +304,29 @@ const syncWithProvider = async (providerPaymentId: string, payload: unknown): Pr
 
     if (plan.releasesSeat) {
       await promoteFromWaitlist(tx, payment.booking.event)
+    }
+
+    /**
+     * Уведомления — в этой же транзакции, по тому, что реально изменилось:
+     * повтор того же вебхука изменений не даёт, и второго уведомления не будет.
+     */
+    const data = (amountKopecks: number) =>
+      aboutBooking(payment.booking, payment.booking.event, { amountKopecks })
+
+    if (plan.bookingStatus === 'paid') {
+      await notify(tx, {
+        userId: payment.booking.userId,
+        type: 'payment_succeeded',
+        data: data(payment.totalKopecks),
+      })
+    }
+
+    if (plan.paymentStatus === 'refunded') {
+      await notify(tx, {
+        userId: payment.booking.userId,
+        type: 'refund_succeeded',
+        data: data(remote.amountKopecks),
+      })
     }
 
     return { payment, plan }

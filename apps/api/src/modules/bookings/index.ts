@@ -7,5 +7,5 @@ export { bookingRoutes } from './bookings.routes.js'
  */
 export { cancelAllForEvent, closeUnconfirmedBookings } from './bookings.service.js'
 
-/** Отмена броней с истёкшим сроком оплаты — запускается по таймеру из server.ts. */
-export { expireOverdueBookings } from './bookings.service.js'
+/** Фоновые задачи по срокам оплаты — запускаются по таймеру из server.ts. */
+export { expireOverdueBookings, remindUpcomingDeadlines } from './bookings.service.js'

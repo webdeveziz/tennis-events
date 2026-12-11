@@ -2,6 +2,7 @@ import { AuthService } from './auth/AuthService'
 import { BookingsService } from './bookings/BookingsService'
 import { ApiSession } from './core/ApiSession'
 import { EventsService } from './events/EventsService'
+import { NotificationsService } from './notifications/NotificationsService'
 import { PaymentsService } from './payments/PaymentsService'
 
 /**
@@ -19,6 +20,7 @@ export const createServices = () => {
     events: new EventsService(session),
     bookings: new BookingsService(session),
     payments: new PaymentsService(session),
+    notifications: new NotificationsService(session),
   }
 }
 

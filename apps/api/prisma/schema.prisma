@@ -57,6 +57,17 @@ enum PaymentStatus {
   refunded
 }
 
+/// О чём уведомление. Текст по типу собирает интерфейс (i18n) и шаблон письма.
+enum NotificationType {
+  seat_offered
+  payment_reminder
+  payment_expired
+  booking_cancelled
+  event_cancelled
+  payment_succeeded
+  refund_succeeded
+}
+
 enum PaymentMethod {
   card
   sbp
@@ -79,6 +90,7 @@ model User {
   organizedEvents Event[]        @relation("EventOrganizer")
   bookings        Booking[]
   refreshTokens   RefreshToken[]
+  notifications   Notification[]
 
   @@index([role])
 }
@@ -112,12 +124,12 @@ model Event {
   status          EventStatus @default(published)
   coverUrl        String?
 
-  venueName      String
-  venueAddress   String
-  venueLat       Float
-  venueLng       Float
+  venueName    String
+  venueAddress String
+  venueLat     Float
+  venueLng     Float
   /// Телефон организатора для этого события. В коде такие вещи не хардкодим.
-  contactPhone   String?
+  contactPhone String?
 
   organizerId String @db.Uuid
   organizer   User   @relation("EventOrganizer", fields: [organizerId], references: [id])
@@ -147,7 +159,9 @@ model Booking {
   /// До какого момента нужно оплатить бронь в статусе pending. Не оплатил —
   /// бронь отменяется, место уходит следующему в очереди. Для остальных
   /// статусов поле не имеет смысла и может остаться от прошлого.
-  paymentDueAt DateTime? @db.Timestamptz(3)
+  paymentDueAt          DateTime? @db.Timestamptz(3)
+  /// Когда отправили напоминание «срок оплаты скоро истечёт» — чтобы не слать его дважды.
+  paymentReminderSentAt DateTime? @db.Timestamptz(3)
 
   event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -192,4 +206,35 @@ model Payment {
 
   @@index([bookingId])
   @@index([status])
+}
+
+/// Уведомление игроку. Создаётся в той же транзакции, что и изменение, о
+/// котором оно сообщает. Письмо по нему отправляет фоновая задача позже
+/// (outbox): внешний почтовый сервис не держит транзакцию, а неудачная
+/// отправка повторяется.
+model Notification {
+  id     String           @id @default(uuid()) @db.Uuid
+  userId String           @db.Uuid
+  type   NotificationType
+
+  /// Подробности для текста: событие, бронь, срок, сумма. Форма — NotificationData в @tennis/shared.
+  data Json
+
+  readAt DateTime? @db.Timestamptz(3)
+
+  /// Письмо: когда отправлено, когда взято в работу, сколько было попыток, последняя ошибка.
+  emailedAt      DateTime? @db.Timestamptz(3)
+  emailClaimedAt DateTime? @db.Timestamptz(3)
+  emailAttempts  Int       @default(0)
+  emailLastError String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  /// Колокольчик: свежие уведомления пользователя и счётчик непрочитанных.
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  /// Фоновая отправка писем: неотправленные по времени создания.
+  @@index([emailedAt, createdAt])
 }

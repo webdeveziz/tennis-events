@@ -48,6 +48,20 @@ const envSchema = z.object({
   YOOKASSA_SECRET_KEY: z.string().optional(),
 
   APP_PUBLIC_URL: z.url().default('http://localhost:5173'),
+
+  /** mock — письма в лог и в dev-ящик, никуда не уходят; smtp — настоящая отправка. */
+  MAIL_PROVIDER: z.enum(['mock', 'smtp']).default('mock'),
+  /** От чьего имени письма: «Tennis Events <noreply@example.com>». */
+  MAIL_FROM: z.string().default('Tennis Events <noreply@tennis.local>'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** true — TLS с первого байта (обычно порт 465); false — STARTTLS (обычно 587). */
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -94,5 +108,24 @@ if (env.PAYMENT_PROVIDER === 'yookassa') {
  */
 if (env.PAYMENT_PROVIDER === 'mock' && isProduction) {
   console.error('\nPAYMENT_PROVIDER=mock в продакшене запрещён. Подключи yookassa.\n')
+  process.exit(1)
+}
+
+/**
+ * Почта. Без хоста SMTP отправлять некуда — проверяем на старте. Заглушка в
+ * продакшене означала бы, что игроки не получают писем о месте из очереди и
+ * о сроке оплаты, а узнали бы мы об этом из жалоб.
+ */
+if (env.MAIL_PROVIDER === 'smtp' && !env.SMTP_HOST) {
+  console.error(
+    '\nMAIL_PROVIDER=smtp, но не задан SMTP_HOST. Заполни его или поставь MAIL_PROVIDER=mock.\n',
+  )
+  process.exit(1)
+}
+
+if (env.MAIL_PROVIDER === 'mock' && isProduction) {
+  console.error(
+    '\nMAIL_PROVIDER=mock в продакшене запрещён: письма никуда не уйдут. Настрой smtp.\n',
+  )
   process.exit(1)
 }

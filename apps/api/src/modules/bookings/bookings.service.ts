@@ -14,11 +14,12 @@ import {
   RELEASED_STATUSES,
   SEAT_HOLDING_STATUSES,
 } from '@tennis/shared'
-import { EXPIRY_BATCH_SIZE } from '../../config/booking.js'
+import { EXPIRY_BATCH_SIZE, PAYMENT_REMINDER_MINUTES } from '../../config/booking.js'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
 import { logger } from '../../lib/logger.js'
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
+import { aboutBooking, notify } from '../notifications/index.js'
 import { refundBooking } from '../payments/index.js'
 import * as repo from './bookings.repository.js'
 import { graceCutoff, isPaymentOverdue } from './paymentDeadline.js'
@@ -203,6 +204,15 @@ export const cancel = async (
       cancelledReason: input.reason ?? null,
     })
 
+    // Отменил не сам игрок, а организатор или администратор — игрок должен узнать.
+    if (actor.id !== fresh.userId) {
+      await notify(tx, {
+        userId: fresh.userId,
+        type: 'booking_cancelled',
+        data: aboutBooking(fresh, booking.event),
+      })
+    }
+
     if (holdsSeat(fresh.status)) {
       await promoteFromWaitlist(tx, booking.event)
     }
@@ -264,6 +274,11 @@ export const expireOverdueBookings = async (now = new Date()): Promise<number> =
           cancelledAt: now,
           cancelledReason: PAYMENT_EXPIRED_REASON,
         })
+        await notify(tx, {
+          userId: booking.userId,
+          type: 'payment_expired',
+          data: aboutBooking(booking, booking.event),
+        })
         await promoteFromWaitlist(tx, booking.event)
         return true
       })
@@ -281,6 +296,47 @@ export const expireOverdueBookings = async (now = new Date()): Promise<number> =
   if (expired > 0) logger.info({ expired }, 'Отменены брони с истёкшим сроком оплаты')
 
   return expired
+}
+
+/**
+ * Напомнить о скором конце срока оплаты.
+ *
+ * Вызывается той же фоновой задачей, что и отмена просроченных броней.
+ * Напоминание уходит один раз на бронь: отметка ставится атомарно, и в той
+ * же транзакции пишется уведомление — либо оба, либо ничего.
+ *
+ * Возвращает число отправленных напоминаний.
+ */
+export const remindUpcomingDeadlines = async (now = new Date()): Promise<number> => {
+  const until = new Date(now.getTime() + PAYMENT_REMINDER_MINUTES * 60_000)
+  const candidates = await repo.findBookingsDueForReminder(now, until, EXPIRY_BATCH_SIZE)
+  let reminded = 0
+
+  for (const { id } of candidates) {
+    try {
+      const done = await repo.transaction(async (tx) => {
+        if (!(await repo.claimPaymentReminder(tx, id, now))) return false
+
+        const booking = await repo.findBookingWithEventInTx(tx, id)
+        if (!booking?.paymentDueAt) return false
+
+        await notify(tx, {
+          userId: booking.userId,
+          type: 'payment_reminder',
+          data: aboutBooking(booking, booking.event, {
+            paymentDueAt: booking.paymentDueAt.toISOString(),
+          }),
+        })
+        return true
+      })
+      if (done) reminded += 1
+    } catch (error) {
+      logger.error({ err: error, bookingId: id }, 'Не удалось напомнить о сроке оплаты')
+    }
+  }
+
+  if (reminded > 0) logger.info({ reminded }, 'Отправлены напоминания о сроке оплаты')
+  return reminded
 }
 
 /**
@@ -309,7 +365,22 @@ export const closeUnconfirmedBookings = (tx: repo.Tx, eventId: string, at: Date)
 export const cancelAllForEvent = async (eventId: string): Promise<number> => {
   const { count, paidBookingIds } = await repo.transaction(async (tx) => {
     await repo.lockEvent(tx, eventId)
-    return repo.cancelActiveBookingsOfEvent(tx, eventId, 'Организатор отменил событие')
+    const event = await repo.findEvent(tx, eventId)
+    const result = await repo.cancelActiveBookingsOfEvent(tx, eventId, 'Организатор отменил событие')
+
+    // Каждому, кто был записан (включая лист ожидания), — уведомление.
+    if (event) {
+      await notify(
+        tx,
+        result.cancelled.map((booking) => ({
+          userId: booking.userId,
+          type: 'event_cancelled' as const,
+          data: aboutBooking(booking, event),
+        })),
+      )
+    }
+
+    return result
   })
 
   if (count > 0) {

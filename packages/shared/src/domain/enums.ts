@@ -65,3 +65,26 @@ export const PAYMENT_EXPIRED_REASON = 'payment_expired'
  * показывает по нему свою фразу.
  */
 export const EVENT_COMPLETED_REASON = 'event_completed'
+
+/**
+ * О чём уведомление. Текст по типу собирает интерфейс (через i18n) и шаблон
+ * письма на сервере — в базе хранится только тип и данные.
+ *
+ * seat_offered       место из листа ожидания досталось игроку
+ * payment_reminder   срок оплаты скоро истечёт
+ * payment_expired    срок оплаты истёк, бронь отменена
+ * booking_cancelled  бронь отменил организатор или администратор
+ * event_cancelled    событие отменено
+ * payment_succeeded  оплата прошла, место закреплено
+ * refund_succeeded   деньги вернулись
+ */
+export const NOTIFICATION_TYPES = [
+  'seat_offered',
+  'payment_reminder',
+  'payment_expired',
+  'booking_cancelled',
+  'event_cancelled',
+  'payment_succeeded',
+  'refund_succeeded',
+] as const
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
