@@ -12,7 +12,11 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppEr
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
 import { logger } from '../../lib/logger.js'
-import { cancelAllForEvent, closeUnconfirmedBookings } from '../bookings/index.js'
+import {
+  cancelAllForEvent,
+  closeUnconfirmedBookings,
+  confirmPendingBookingsOfFreeEvent,
+} from '../bookings/index.js'
 import * as repo from './events.repository.js'
 import { toEventDetail, toEventListItem } from './dto/event.dto.js'
 import { isEventFinished } from './eventTiming.js'
@@ -238,6 +242,15 @@ export const update = async (
     }
 
     await repo.updateEventInTx(tx, id, data)
+
+    /**
+     * Событие стало бесплатным — тем, кто ждёт оплаты, платить больше нечего.
+     * Остальные изменения цены броней не касаются: каждая бронь помнит цену
+     * на момент записи и платит меньшую из двух (bookings/bookingPrice.ts).
+     */
+    if (input.priceKopecks === 0) {
+      await confirmPendingBookingsOfFreeEvent(tx, id)
+    }
   })
 
   return getById(id, actor)

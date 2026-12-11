@@ -13,6 +13,7 @@ import { logger } from '../../lib/logger.js'
 import type { MockCheckoutOutcome } from '../../lib/payments/index.js'
 import { MockPaymentProvider, paymentProvider } from '../../lib/payments/index.js'
 import type { Actor } from '../../types/actor.js'
+import { bookingBasePrice } from '../bookings/bookingPrice.js'
 import { isPaymentOverdue } from '../bookings/paymentDeadline.js'
 import { promoteFromWaitlist } from '../bookings/waitlist.js'
 import { aboutBooking, notify } from '../notifications/index.js'
@@ -88,7 +89,7 @@ const assertPayable = (booking: BookingWithEventRow): void => {
 
   // Бронь бесплатного события сразу получает `paid`, сюда она не дойдёт.
   // Но цену могли обнулить уже после записи — тогда платить всё равно нечего.
-  if (event.priceKopecks === 0) throw new ConflictError('Участие бесплатное, оплата не нужна')
+  if (priceOf(booking) === 0) throw new ConflictError('Участие бесплатное, оплата не нужна')
 
   // Фоновая задача отменяет просроченные брони раз в минуту. В эту минуту
   // бронь ещё pending, но начинать по ней новую оплату уже нельзя.
@@ -96,6 +97,14 @@ const assertPayable = (booking: BookingWithEventRow): void => {
     throw new ConflictError('Срок оплаты истёк — место передано следующему в очереди')
   }
 }
+
+/**
+ * Цена участия для этой брони: зафиксированная при записи или текущая —
+ * что меньше (см. bookings/bookingPrice.ts). Не текущая цена события: игрок
+ * не платит больше, чем видел при записи.
+ */
+const priceOf = (booking: BookingWithEventRow) =>
+  kopecks(bookingBasePrice(booking.priceKopecks, booking.event.priceKopecks))
 
 const isAvailable = (method: PaymentMethod): boolean =>
   paymentProvider.supportedMethods.includes(method)
@@ -106,7 +115,7 @@ export const getQuote = async (bookingId: string, actor: Actor): Promise<Payment
   const booking = await requireOwnBooking(bookingId, actor)
   assertPayable(booking)
 
-  const base = kopecks(booking.event.priceKopecks)
+  const base = priceOf(booking)
 
   return {
     bookingId: booking.id,
@@ -158,8 +167,18 @@ export const start = async (input: StartPaymentInput, actor: Actor): Promise<Pay
     assertPayable(booking)
 
     const inFlight = await repo.findInFlightPayment(tx, booking.id)
+    const base = priceOf(booking)
 
-    if (inFlight?.method === input.method && inFlight.confirmationUrl) {
+    /**
+     * Переиспользуем незавершённую попытку, только если сумма в ней всё ещё
+     * верная: организатор мог снизить цену, пока игрок думал, — тогда нужна
+     * новая попытка на меньшую сумму, а старая просто истечёт у провайдера.
+     */
+    if (
+      inFlight?.method === input.method &&
+      inFlight.confirmationUrl &&
+      inFlight.baseKopecks === base
+    ) {
       return { payment: inFlight, reused: true }
     }
 
@@ -172,10 +191,11 @@ export const start = async (input: StartPaymentInput, actor: Actor): Promise<Pay
     }
 
     /**
-     * Сумма считается здесь, на сервере, по цене события в момент оплаты,
-     * и записывается в платёж целиком. Дальше она не пересчитывается.
+     * Сумма считается здесь, на сервере, по цене этой брони (priceOf) в
+     * момент оплаты и записывается в платёж целиком. Дальше она не
+     * пересчитывается.
      */
-    const price = calculatePrice(kopecks(booking.event.priceKopecks), input.method)
+    const price = calculatePrice(base, input.method)
 
     const payment = await repo.createPayment(tx, {
       bookingId: booking.id,

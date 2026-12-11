@@ -128,6 +128,9 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
     if (existing) {
       const revived = await repo.updateBooking(tx, existing.id, {
         ...seat,
+        // Новая запись — новые условия: цена фиксируется заново.
+        priceKopecks: event.priceKopecks,
+        paymentReminderSentAt: null,
         notes: input.notes ?? null,
         cancelledAt: null,
         cancelledReason: null,
@@ -147,6 +150,8 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
       event: { connect: { id: event.id } },
       user: { connect: { id: actor.id } },
       ...seat,
+      // Цена на момент записи — подорожание потом игрока не коснётся (bookingPrice.ts).
+      priceKopecks: event.priceKopecks,
       notes: input.notes ?? null,
     })
 
@@ -351,6 +356,17 @@ export const remindUpcomingDeadlines = async (now = new Date()): Promise<number>
  */
 export const closeUnconfirmedBookings = (tx: repo.Tx, eventId: string, at: Date): Promise<number> =>
   repo.closeUnconfirmedBookingsOfEvent(tx, eventId, EVENT_COMPLETED_REASON, at)
+
+/**
+ * Событие стало бесплатным: брони, ждущие оплаты, сразу получают место.
+ * Зовётся доменом событий в его транзакции, когда цена меняется на 0.
+ *
+ * Если по такой брони уже шла оплата и она всё-таки пройдёт, платёжный
+ * модуль вернёт деньги автоматически: бронь к тому времени уже оплачивать
+ * не нужно.
+ */
+export const confirmPendingBookingsOfFreeEvent = (tx: repo.Tx, eventId: string): Promise<number> =>
+  repo.confirmPendingBookingsOfEvent(tx, eventId)
 
 /**
  * Отмена всех броней события. Зовётся из домена событий, когда организатор

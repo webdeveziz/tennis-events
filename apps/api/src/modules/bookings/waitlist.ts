@@ -1,6 +1,7 @@
 import type { BookingStatus } from '@tennis/shared'
 import { logger } from '../../lib/logger.js'
 import * as repo from './bookings.repository.js'
+import { bookingBasePrice } from './bookingPrice.js'
 import { paymentDueAtFor } from './paymentDeadline.js'
 import type { Tx } from './bookings.repository.js'
 import { aboutBooking, notify } from '../notifications/index.js'
@@ -59,7 +60,14 @@ export const promoteFromWaitlist = async (
   const next = await repo.findFirstWaitlisted(tx, event.id)
   if (!next) return null
 
-  const seat = seatFieldsFor(event)
+  /**
+   * Платит ли игрок, решает ЕГО цена — зафиксированная при записи в очередь,
+   * с учётом скидки (bookingPrice.ts), а не текущая цена события.
+   */
+  const seat = seatFieldsFor({
+    priceKopecks: bookingBasePrice(next.priceKopecks, event.priceKopecks),
+    startsAt: event.startsAt,
+  })
   await repo.updateBooking(tx, next.id, seat)
   logger.info(
     { bookingId: next.id, eventId: event.id },

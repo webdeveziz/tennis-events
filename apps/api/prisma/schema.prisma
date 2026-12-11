@@ -163,6 +163,11 @@ model Booking {
   /// Когда отправили напоминание «срок оплаты скоро истечёт» — чтобы не слать его дважды.
   paymentReminderSentAt DateTime? @db.Timestamptz(3)
 
+  /// Цена участия на момент записи, в копейках. Игрок платит её или текущую
+  /// цену события — что меньше: подорожание после записи его не касается, а
+  /// скидка — касается. null — у броней, созданных до появления поля.
+  priceKopecks Int?
+
   event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   payments Payment[]
