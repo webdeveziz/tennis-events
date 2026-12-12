@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { PageContainer } from '@/components/PageContainer'
 import { LoginPage } from '@/scenes/ui/auth/LoginPage'
+import { RegisterPage } from '@/scenes/ui/auth/RegisterPage'
 import { RequireAuth } from '@/scenes/ui/auth/RequireAuth'
 import { BookingPage } from '@/scenes/ui/bookings/BookingPage'
 import { MyBookingsPage } from '@/scenes/ui/bookings/MyBookingsPage'
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
             ),
           },
           { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <RegisterPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

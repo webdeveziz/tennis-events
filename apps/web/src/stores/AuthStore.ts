@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from 'mobx'
-import type { CurrentUser, LoginInput } from '@tennis/shared'
+import type { CurrentUser, LoginInput, RegisterInput } from '@tennis/shared'
 import type { Services } from '@/services'
 import { ApiRequestError } from '@/services'
 import type { RootStore } from './RootStore'
@@ -20,6 +20,9 @@ export class AuthStore {
 
   loginPending = false
   loginError: ApiRequestError | null = null
+
+  registerPending = false
+  registerError: ApiRequestError | null = null
 
   constructor(
     readonly root: RootStore,
@@ -68,6 +71,29 @@ export class AuthStore {
     }
   }
 
+  /** Возвращает true при успехе: после регистрации пользователь уже вошёл. */
+  async register(input: RegisterInput): Promise<boolean> {
+    this.registerPending = true
+    this.registerError = null
+
+    try {
+      const user = await this.service.register(input)
+      runInAction(() => {
+        this.setUser(user)
+      })
+      return true
+    } catch (error) {
+      runInAction(() => {
+        this.registerError = ApiRequestError.from(error)
+      })
+      return false
+    } finally {
+      runInAction(() => {
+        this.registerPending = false
+      })
+    }
+  }
+
   async logout(): Promise<void> {
     try {
       await this.service.logout()
@@ -85,6 +111,10 @@ export class AuthStore {
 
   resetLoginError(): void {
     this.loginError = null
+  }
+
+  resetRegisterError(): void {
+    this.registerError = null
   }
 
   private setUser(user: CurrentUser | null): void {

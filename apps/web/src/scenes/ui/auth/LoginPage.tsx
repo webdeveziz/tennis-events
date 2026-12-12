@@ -2,19 +2,14 @@ import { useEffect } from 'react'
 import { Alert, Button, Card, Form, Input, Typography } from 'antd'
 import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import type { LoginInput } from '@tennis/shared'
 import { loginSchema } from '@tennis/shared'
 import { useErrorText } from '@/hooks/useErrorText'
+import { useFormFieldErrors } from '@/hooks/useFormFieldErrors'
 import { useStore } from '@/hooks/useStore'
 import { issuesToFields } from '@/utils/formErrors'
-
-/** Куда вернуть пользователя после входа: туда, откуда его отправили на вход. */
-const useReturnPath = (): string => {
-  const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from
-  return from?.startsWith('/') ? from : '/'
-}
+import { useReturnPath } from './useReturnPath'
 
 /**
  * Вход.
@@ -28,26 +23,19 @@ export const LoginPage = observer(() => {
   const errorText = useErrorText()
   const navigate = useNavigate()
   const returnPath = useReturnPath()
+  const location = useLocation()
   const [form] = Form.useForm<LoginInput>()
+  const fieldErrors = useFormFieldErrors(form)
 
   // Ошибка прошлой попытки не должна встречать пользователя при следующем заходе.
   useEffect(() => () => auth.resetLoginError(), [auth])
 
   if (auth.isAuthenticated) return <Navigate to={returnPath} replace />
 
-  const showFieldErrors = (fields: Record<string, string>) => {
-    form.setFields(
-      Object.entries(fields).map(([name, message]) => ({
-        name: name as keyof LoginInput,
-        errors: [message],
-      })),
-    )
-  }
-
   const submit = async (values: LoginInput) => {
     const parsed = loginSchema.safeParse(values)
     if (!parsed.success) {
-      showFieldErrors(issuesToFields(parsed.error.issues))
+      fieldErrors.show(issuesToFields(parsed.error.issues))
       return
     }
 
@@ -55,7 +43,7 @@ export const LoginPage = observer(() => {
     if (ok) {
       void navigate(returnPath, { replace: true })
     } else if (auth.loginError?.code === 'validation_error') {
-      showFieldErrors(auth.loginError.fields)
+      fieldErrors.show(auth.loginError.fields)
     }
   }
 
@@ -81,6 +69,7 @@ export const LoginPage = observer(() => {
           layout="vertical"
           requiredMark={false}
           initialValues={{ email: '', password: '' }}
+          onValuesChange={fieldErrors.clearChanged}
           onFinish={submit}
         >
           {/* inputMode, а не type="email": встроенная проверка браузера заблокировала
@@ -95,6 +84,14 @@ export const LoginPage = observer(() => {
             {t('auth.submit')}
           </Button>
         </Form>
+
+        {/* Адрес возврата передаётся дальше: зарегистрировавшись, человек вернётся туда же. */}
+        <Typography.Paragraph className="!mt-4 !mb-0 text-center">
+          {t('auth.noAccount')}{' '}
+          <Link to="/register" state={location.state}>
+            {t('auth.toRegister')}
+          </Link>
+        </Typography.Paragraph>
       </Card>
     </div>
   )

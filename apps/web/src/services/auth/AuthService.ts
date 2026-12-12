@@ -1,4 +1,4 @@
-import type { AuthResponse, CurrentUser, LoginInput } from '@tennis/shared'
+import type { AuthResponse, CurrentUser, LoginInput, RegisterInput } from '@tennis/shared'
 import { ServiceCore } from '../core/ServiceCore'
 
 /**
@@ -11,6 +11,13 @@ import { ServiceCore } from '../core/ServiceCore'
 export class AuthService extends ServiceCore {
   async login(input: LoginInput): Promise<CurrentUser> {
     const response = await this.post<AuthResponse>('/auth/login', input)
+    this.session.setAccessToken(response.accessToken)
+    return response.user
+  }
+
+  /** Регистрация. Сервер сразу открывает сессию — как после входа. */
+  async register(input: RegisterInput): Promise<CurrentUser> {
+    const response = await this.post<AuthResponse>('/auth/register', input)
     this.session.setAccessToken(response.accessToken)
     return response.user
   }
