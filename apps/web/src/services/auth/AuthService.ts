@@ -22,6 +22,16 @@ export class AuthService extends ServiceCore {
     return response.user
   }
 
+  /** Переход по ссылке из письма. Сервер отвечает профилем с подтверждённой почтой. */
+  verifyEmail(token: string): Promise<CurrentUser> {
+    return this.post<CurrentUser>('/auth/verify-email', { token })
+  }
+
+  /** Отправить письмо со ссылкой ещё раз. */
+  resendVerificationEmail(): Promise<void> {
+    return this.post<void>('/auth/verify-email/resend')
+  }
+
   /** Восстановить сессию после перезагрузки страницы по refresh-куке. */
   async restore(): Promise<CurrentUser | null> {
     const response = await this.session.refresh()

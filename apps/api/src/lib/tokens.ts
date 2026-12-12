@@ -71,6 +71,17 @@ export const createRefreshToken = (): { raw: string; hash: string } => {
 export const hashRefreshToken = (raw: string): string =>
   createHash('sha256').update(raw).digest('hex')
 
+/**
+ * Одноразовый токен для ссылки в письме (подтверждение почты). Устроен как
+ * refresh-токен: ссылка несёт `raw`, база хранит только `hash`.
+ */
+export const createLinkToken = (): { raw: string; hash: string } => {
+  const raw = randomBytes(32).toString('base64url')
+  return { raw, hash: hashLinkToken(raw) }
+}
+
+export const hashLinkToken = (raw: string): string => createHash('sha256').update(raw).digest('hex')
+
 export const refreshTokenExpiry = (): Date =>
   new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000)
 

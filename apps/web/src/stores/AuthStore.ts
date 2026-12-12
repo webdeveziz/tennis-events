@@ -24,6 +24,15 @@ export class AuthStore {
   registerPending = false
   registerError: ApiRequestError | null = null
 
+  /** Переход по ссылке из письма: идёт, удался или нет. */
+  verifyStatus: 'idle' | 'loading' | 'success' | 'error' = 'idle'
+  verifyError: ApiRequestError | null = null
+
+  /** «Отправить письмо ещё раз»: отправка идёт, отправлено, ошибка. */
+  resendPending = false
+  resendSent = false
+  resendError: ApiRequestError | null = null
+
   constructor(
     readonly root: RootStore,
     private readonly service: Services['auth'],
@@ -33,6 +42,11 @@ export class AuthStore {
 
   get isAuthenticated(): boolean {
     return this.status === 'authenticated'
+  }
+
+  /** Вошёл, но почту ещё не подтвердил — интерфейс напоминает. */
+  get needsEmailVerification(): boolean {
+    return this.user !== null && !this.user.emailVerified
   }
 
   get isResolved(): boolean {
@@ -94,6 +108,50 @@ export class AuthStore {
     }
   }
 
+  /**
+   * Подтвердить почту токеном из ссылки. Ссылку могли открыть и без входа
+   * (на другом устройстве) — тогда обновлять некого. Если же вошёл тот самый
+   * пользователь, его профиль сразу становится подтверждённым и напоминание
+   * пропадает.
+   */
+  async verifyEmail(token: string): Promise<void> {
+    this.verifyStatus = 'loading'
+    this.verifyError = null
+
+    try {
+      const verified = await this.service.verifyEmail(token)
+      runInAction(() => {
+        if (this.user?.id === verified.id) this.user = verified
+        this.verifyStatus = 'success'
+      })
+    } catch (error) {
+      runInAction(() => {
+        this.verifyError = ApiRequestError.from(error)
+        this.verifyStatus = 'error'
+      })
+    }
+  }
+
+  async resendVerificationEmail(): Promise<void> {
+    this.resendPending = true
+    this.resendError = null
+
+    try {
+      await this.service.resendVerificationEmail()
+      runInAction(() => {
+        this.resendSent = true
+      })
+    } catch (error) {
+      runInAction(() => {
+        this.resendError = ApiRequestError.from(error)
+      })
+    } finally {
+      runInAction(() => {
+        this.resendPending = false
+      })
+    }
+  }
+
   async logout(): Promise<void> {
     try {
       await this.service.logout()
@@ -118,6 +176,11 @@ export class AuthStore {
   }
 
   private setUser(user: CurrentUser | null): void {
+    // Другой пользователь — состояние «письмо отправлено» прошлого не касается.
+    if (user?.id !== this.user?.id) {
+      this.resendSent = false
+      this.resendError = null
+    }
     this.user = user
     this.status = user ? 'authenticated' : 'anonymous'
   }

@@ -1,9 +1,24 @@
+import type { User } from '@prisma/client'
 import type { CurrentUser, LoginInput, RegisterInput, UpdateProfileInput } from '@tennis/shared'
-import { ConflictError, UnauthorizedError } from '../../errors/AppError.js'
+import {
+  EMAIL_VERIFICATION_RESEND_SECONDS,
+  EMAIL_VERIFICATION_TTL_HOURS,
+} from '../../config/auth.js'
+import { env } from '../../config/env.js'
+import {
+  ConflictError,
+  TooManyRequestsError,
+  UnauthorizedError,
+  UpstreamError,
+  ValidationError,
+} from '../../errors/AppError.js'
+import { mailProvider } from '../../lib/mail/index.js'
 import { hashPassword, verifyPassword } from '../../lib/password.js'
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  createLinkToken,
   createRefreshToken,
+  hashLinkToken,
   hashRefreshToken,
   refreshTokenExpiry,
   signAccessToken,
@@ -11,6 +26,7 @@ import {
 import { logger } from '../../lib/logger.js'
 import * as repo from './auth.repository.js'
 import { toCurrentUser } from './dto/auth.dto.js'
+import { verificationEmail, verificationLink } from './verificationEmail.js'
 
 /**
  * Бизнес-логика аутентификации.
@@ -69,7 +85,99 @@ export const register = async (input: RegisterInput, userAgent?: string): Promis
 
   logger.info({ userId: user.id }, 'Зарегистрирован пользователь')
 
+  /**
+   * Письмо со ссылкой подтверждения. Если почтовый сервер не ответил,
+   * регистрация всё равно удаётся: аккаунт рабочий и без подтверждения, а
+   * письмо человек запросит ещё раз кнопкой на сайте.
+   */
+  try {
+    await sendVerificationEmail(user)
+  } catch (error) {
+    logger.error({ err: error, userId: user.id }, 'Не удалось отправить письмо подтверждения')
+  }
+
   return issueSession(user, userAgent)
+}
+
+/* ── Подтверждение почты ──────────────────────────────────────────────── */
+
+/**
+ * Выдать новую ссылку и отправить письмо. Старые неиспользованные ссылки
+ * гаснут: в силе только ссылка из последнего письма.
+ */
+const sendVerificationEmail = async (user: User, now = new Date()): Promise<void> => {
+  await repo.expireUnusedEmailVerificationTokens(user.id, now)
+
+  const token = createLinkToken()
+  await repo.saveEmailVerificationToken({
+    userId: user.id,
+    tokenHash: token.hash,
+    expiresAt: new Date(now.getTime() + EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000),
+  })
+
+  await mailProvider.send(
+    verificationEmail({
+      to: user.email,
+      displayName: user.displayName,
+      link: verificationLink(env.APP_PUBLIC_URL, token.raw),
+    }),
+  )
+}
+
+/** «Отправить письмо ещё раз» — для вошедшего пользователя с неподтверждённой почтой. */
+export const resendVerificationEmail = async (userId: string): Promise<void> => {
+  const user = await repo.findUserById(userId)
+  if (!user) throw new UnauthorizedError()
+  if (user.emailVerifiedAt) throw new ConflictError('Почта уже подтверждена')
+
+  const now = new Date()
+  const latest = await repo.findLatestEmailVerificationToken(user.id)
+  if (latest) {
+    const waitSeconds = Math.ceil(
+      EMAIL_VERIFICATION_RESEND_SECONDS - (now.getTime() - latest.createdAt.getTime()) / 1000,
+    )
+    if (waitSeconds > 0) {
+      throw new TooManyRequestsError(`Письмо уже отправлено. Следующее — через ${waitSeconds} с`)
+    }
+  }
+
+  try {
+    await sendVerificationEmail(user, now)
+  } catch (error) {
+    logger.error({ err: error, userId }, 'Не удалось отправить письмо подтверждения')
+    throw new UpstreamError('Не удалось отправить письмо, попробуйте позже')
+  }
+}
+
+/**
+ * Переход по ссылке из письма. Вход не нужен: ссылку часто открывают на
+ * другом устройстве (письмо — в телефоне, сайт — на компьютере), и сам
+ * токен доказывает, что человек владеет этой почтой.
+ *
+ * Повторный переход по уже сработавшей ссылке — не ошибка: почта
+ * подтверждена, это и показываем.
+ */
+export const verifyEmail = async (rawToken: string): Promise<CurrentUser> => {
+  const token = await repo.findEmailVerificationToken(hashLinkToken(rawToken))
+  // Одна и та же ошибка для «нет такой», «устарела» и «уже заменена новой»:
+  // что делать человеку, одинаково — запросить письмо ещё раз.
+  const invalid = new ValidationError(
+    'Ссылка устарела или недействительна. Отправьте письмо ещё раз',
+  )
+
+  if (!token) throw invalid
+  if (token.user.emailVerifiedAt) return toCurrentUser(token.user)
+
+  const now = new Date()
+  if (token.usedAt || token.expiresAt <= now) throw invalid
+
+  const user = await repo.transaction(async (tx) => {
+    await repo.markEmailVerificationTokenUsed(tx, token.id, now)
+    return repo.markEmailVerified(tx, token.userId, now)
+  })
+
+  logger.info({ userId: user.id }, 'Почта подтверждена')
+  return toCurrentUser(user)
 }
 
 export const login = async (input: LoginInput, userAgent?: string): Promise<Session> => {

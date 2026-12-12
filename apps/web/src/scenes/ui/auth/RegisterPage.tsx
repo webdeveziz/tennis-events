@@ -7,6 +7,7 @@ import type { RegisterInput } from '@tennis/shared'
 import { PLAYER_LEVELS, registerSchema } from '@tennis/shared'
 import { useErrorText } from '@/hooks/useErrorText'
 import { useFormFieldErrors } from '@/hooks/useFormFieldErrors'
+import { useIssueText } from '@/hooks/useIssueText'
 import { useStore } from '@/hooks/useStore'
 import { issuesToFields } from '@/utils/formErrors'
 import { useReturnPath } from './useReturnPath'
@@ -29,6 +30,7 @@ export const RegisterPage = observer(() => {
   const returnPath = useReturnPath()
   const [form] = Form.useForm<RegisterInput>()
   const fieldErrors = useFormFieldErrors(form)
+  const issueMessage = useIssueText()
 
   useEffect(() => () => auth.resetRegisterError(), [auth])
 
@@ -37,7 +39,7 @@ export const RegisterPage = observer(() => {
   const submit = async (values: RegisterInput) => {
     const parsed = registerSchema.safeParse(values)
     if (!parsed.success) {
-      fieldErrors.show(issuesToFields(parsed.error.issues))
+      fieldErrors.show(issuesToFields(parsed.error.issues, issueMessage))
       return
     }
 
@@ -47,7 +49,14 @@ export const RegisterPage = observer(() => {
       return
     }
     // Сервер называет поля и при ошибке проверки, и при занятой почте (409).
-    if (auth.registerError) fieldErrors.show(auth.registerError.fields)
+    const error = auth.registerError
+    if (!error) return
+    // Занятая почта — единственная ошибка поля, которую ловит только сервер: текст
+    // берём свой, на языке интерфейса. Прочие ошибки сервера сюда доходят, только
+    // если разошлись схемы, — их показываем как есть.
+    fieldErrors.show(
+      error.code === 'conflict' ? { email: t('validation.emailTaken') } : error.fields,
+    )
   }
 
   const error = auth.registerError

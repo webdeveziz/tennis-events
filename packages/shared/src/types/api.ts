@@ -49,6 +49,8 @@ export interface PublicUser {
 
 export interface CurrentUser extends PublicUser {
   email: string
+  /** Подтвердил ли почту по ссылке из письма. Не подтвердил — сайтом пользоваться можно, интерфейс напоминает. */
+  emailVerified: boolean
   phone: string | null
   role: UserRole
   createdAt: string

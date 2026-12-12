@@ -15,6 +15,7 @@ import type { CurrentUser, PublicUser } from '@tennis/shared'
 export const toCurrentUser = (user: User): CurrentUser => ({
   id: user.id,
   email: user.email,
+  emailVerified: user.emailVerifiedAt !== null,
   displayName: user.displayName,
   phone: user.phone,
   avatarUrl: user.avatarUrl,

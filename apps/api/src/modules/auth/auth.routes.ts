@@ -42,7 +42,15 @@ authRoutes.post('/login', authLimiter, controller.login)
 authRoutes.post('/refresh', controller.refresh)
 authRoutes.post('/logout', controller.logout)
 
+/**
+ * Подтверждение почты по ссылке из письма. Вход не нужен: токен из ссылки сам
+ * по себе доказывает владение почтой. Лимит — от перебора токенов.
+ */
+authRoutes.post('/verify-email', authLimiter, controller.verifyEmail)
+
 /** Всё, что ниже, требует действующего access-токена. */
 authRoutes.post('/logout-all', requireAuth, controller.logoutEverywhere)
 authRoutes.get('/me', requireAuth, controller.me)
 authRoutes.patch('/me', requireAuth, controller.updateProfile)
+/** «Отправить письмо ещё раз». Чаще раза в минуту не даёт сервис. */
+authRoutes.post('/verify-email/resend', requireAuth, controller.resendVerificationEmail)

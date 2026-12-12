@@ -99,8 +99,10 @@ const main = async (): Promise<void> => {
     },
   ]
 
+  // Демо-адреса ненастоящие, письмо по ним не дойдёт — считаем их подтверждёнными.
+  const verified = users.map((data) => ({ ...data, emailVerifiedAt: new Date() }))
   const created = await Promise.all(
-    users.map((data) =>
+    verified.map((data) =>
       prisma.user.upsert({ where: { email: data.email }, update: data, create: data }),
     ),
   )

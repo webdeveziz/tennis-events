@@ -1,4 +1,4 @@
-import type { Prisma, RefreshToken, User } from '@prisma/client'
+import type { EmailVerificationToken, Prisma, RefreshToken, User } from '@prisma/client'
 import { prisma } from '../../db/prisma.js'
 
 /**
@@ -79,3 +79,49 @@ export const deleteExpiredTokens = async (): Promise<number> => {
   })
   return count
 }
+
+/* ── Подтверждение почты ──────────────────────────────────────────────── */
+
+export type Tx = Prisma.TransactionClient
+
+/**
+ * Транзакция для сервиса: подтверждение почты меняет две таблицы, и
+ * изменения должны примениться вместе. Решает, что входит в транзакцию,
+ * сервис — здесь только способ её открыть.
+ */
+export const transaction = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> => prisma.$transaction(fn)
+
+export const saveEmailVerificationToken = (params: {
+  userId: string
+  tokenHash: string
+  expiresAt: Date
+}): Promise<EmailVerificationToken> => prisma.emailVerificationToken.create({ data: params })
+
+/** Последняя выданная ссылка — чтобы не слать письма чаще, чем раз в минуту. */
+export const findLatestEmailVerificationToken = (
+  userId: string,
+): Promise<EmailVerificationToken | null> =>
+  prisma.emailVerificationToken.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } })
+
+export const findEmailVerificationToken = (
+  tokenHash: string,
+): Promise<(EmailVerificationToken & { user: User }) | null> =>
+  prisma.emailVerificationToken.findUnique({ where: { tokenHash }, include: { user: true } })
+
+/**
+ * Погасить неиспользованные ссылки пользователя: в силе остаётся только
+ * последняя отправленная, старые письма больше ничего не подтверждают.
+ */
+export const expireUnusedEmailVerificationTokens = async (userId: string, now: Date) => {
+  await prisma.emailVerificationToken.updateMany({
+    where: { userId, usedAt: null, expiresAt: { gt: now } },
+    data: { expiresAt: now },
+  })
+}
+
+export const markEmailVerificationTokenUsed = async (tx: Tx, id: string, at: Date) => {
+  await tx.emailVerificationToken.update({ where: { id }, data: { usedAt: at } })
+}
+
+export const markEmailVerified = (tx: Tx, userId: string, at: Date): Promise<User> =>
+  tx.user.update({ where: { id: userId }, data: { emailVerifiedAt: at } })

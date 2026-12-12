@@ -36,6 +36,11 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Введите пароль'),
 })
 
+/** Переход по ссылке из письма «подтвердите почту». */
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1, 'Ссылка неполная — откройте её из письма целиком'),
+})
+
 export const requestPasswordResetSchema = z.object({
   email: emailSchema,
 })
@@ -57,6 +62,7 @@ export const updateProfileSchema = z.object({
 
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>
 export type RequestPasswordResetInput = z.infer<typeof requestPasswordResetSchema>
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>

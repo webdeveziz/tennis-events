@@ -7,6 +7,7 @@ import type { LoginInput } from '@tennis/shared'
 import { loginSchema } from '@tennis/shared'
 import { useErrorText } from '@/hooks/useErrorText'
 import { useFormFieldErrors } from '@/hooks/useFormFieldErrors'
+import { useIssueText } from '@/hooks/useIssueText'
 import { useStore } from '@/hooks/useStore'
 import { issuesToFields } from '@/utils/formErrors'
 import { useReturnPath } from './useReturnPath'
@@ -26,6 +27,7 @@ export const LoginPage = observer(() => {
   const location = useLocation()
   const [form] = Form.useForm<LoginInput>()
   const fieldErrors = useFormFieldErrors(form)
+  const issueMessage = useIssueText()
 
   // Ошибка прошлой попытки не должна встречать пользователя при следующем заходе.
   useEffect(() => () => auth.resetLoginError(), [auth])
@@ -35,7 +37,7 @@ export const LoginPage = observer(() => {
   const submit = async (values: LoginInput) => {
     const parsed = loginSchema.safeParse(values)
     if (!parsed.success) {
-      fieldErrors.show(issuesToFields(parsed.error.issues))
+      fieldErrors.show(issuesToFields(parsed.error.issues, issueMessage))
       return
     }
 

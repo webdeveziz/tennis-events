@@ -3,6 +3,7 @@ import {
   loginSchema,
   registerSchema,
   updateProfileSchema,
+  verifyEmailSchema,
   type AuthResponse,
 } from '@tennis/shared'
 import { isProduction } from '../../config/env.js'
@@ -104,4 +105,17 @@ export const updateProfile: RequestHandler = async (req, res) => {
   const input = updateProfileSchema.parse(req.body)
 
   res.json(await service.updateProfile(req.user!.id, input))
+}
+
+/** Переход по ссылке из письма. Отвечает текущим профилем — с подтверждённой почтой. */
+export const verifyEmail: RequestHandler = async (req, res) => {
+  const input = verifyEmailSchema.parse(req.body)
+
+  res.json(await service.verifyEmail(input.token))
+}
+
+export const resendVerificationEmail: RequestHandler = async (req, res) => {
+  await service.resendVerificationEmail(req.user!.id)
+
+  res.status(204).end()
 }

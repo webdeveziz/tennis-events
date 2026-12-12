@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useStore } from '@/hooks/useStore'
+import { EmailVerificationBanner } from '../auth/EmailVerificationBanner'
 import { PaymentModal } from '../payment/PaymentModal'
 import { LanguageSwitch } from './LanguageSwitch'
 import { MobileTabBar } from './MobileTabBar'
@@ -49,6 +50,8 @@ export const AppLayout = observer(() => {
           <UserMenu />
         </div>
       </Layout.Header>
+
+      <EmailVerificationBanner />
 
       {/* Ширину содержимого задают сами страницы (см. PageContainer): главная — на весь экран. */}
       <Layout.Content className="w-full">
