@@ -157,13 +157,30 @@ export const findBookingsOfUser = async (params: {
   return { items, total }
 }
 
+/**
+ * Что подтягивается к брони в списке записавшихся: игрок и успешные платежи.
+ * Платежи — только идентификаторы: организатору нужен факт «оплачено на
+ * сайте», а не суммы и сырые вебхуки.
+ */
+const bookingWithUserInclude = {
+  user: true,
+  payments: { where: { status: 'succeeded' }, select: { id: true } },
+} satisfies Prisma.BookingInclude
+
 /** Все записавшиеся на событие — для организатора. */
 export const findBookingsOfEvent = (eventId: string): Promise<BookingWithUser[]> =>
   prisma.booking.findMany({
     where: { eventId },
     orderBy: { createdAt: 'asc' },
-    include: { user: true },
+    include: bookingWithUserInclude,
   })
+
+/**
+ * Одна бронь в виде строки списка записавшихся — внутри транзакции: её
+ * перечитывают под блокировкой события перед отметкой оплаты.
+ */
+export const findBookingWithUser = (tx: Tx, id: string): Promise<BookingWithUser | null> =>
+  tx.booking.findUnique({ where: { id }, include: bookingWithUserInclude })
 
 /**
  * Очередь ожидания сразу по нескольким событиям.
@@ -215,7 +232,9 @@ export const cancelActiveBookingsOfEvent = async (
 
   return {
     count,
-    paidBookingIds: active.filter((booking) => booking.status === 'paid').map((booking) => booking.id),
+    paidBookingIds: active
+      .filter((booking) => booking.status === 'paid')
+      .map((booking) => booking.id),
     cancelled: active.map(({ id, userId }) => ({ id, userId })),
   }
 }

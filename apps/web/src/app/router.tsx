@@ -4,11 +4,14 @@ import { LoginPage } from '@/scenes/ui/auth/LoginPage'
 import { RegisterPage } from '@/scenes/ui/auth/RegisterPage'
 import { VerifyEmailPage } from '@/scenes/ui/auth/VerifyEmailPage'
 import { RequireAuth } from '@/scenes/ui/auth/RequireAuth'
+import { RequireOrganizer } from '@/scenes/ui/auth/RequireOrganizer'
 import { BookingPage } from '@/scenes/ui/bookings/BookingPage'
 import { MyBookingsPage } from '@/scenes/ui/bookings/MyBookingsPage'
 import { CatalogPage } from '@/scenes/ui/catalog/CatalogPage'
 import { EventPage } from '@/scenes/ui/event/EventPage'
 import { AppLayout } from '@/scenes/ui/layout/AppLayout'
+import { EventEditorPage } from '@/scenes/ui/organizer/EventEditorPage'
+import { OrganizerEventsPage } from '@/scenes/ui/organizer/OrganizerEventsPage'
 import { NotFoundPage } from '@/scenes/ui/NotFoundPage'
 
 /**
@@ -40,6 +43,32 @@ export const router = createBrowserRouter([
               <RequireAuth>
                 <BookingPage />
               </RequireAuth>
+            ),
+          },
+          // Кабинет организатора. Права проверяет сервер, здесь — только чтобы игрок не
+          // видел экран, который ему ничего не покажет.
+          {
+            path: 'organizer',
+            element: (
+              <RequireOrganizer>
+                <OrganizerEventsPage />
+              </RequireOrganizer>
+            ),
+          },
+          {
+            path: 'organizer/events/new',
+            element: (
+              <RequireOrganizer>
+                <EventEditorPage />
+              </RequireOrganizer>
+            ),
+          },
+          {
+            path: 'organizer/events/:id',
+            element: (
+              <RequireOrganizer>
+                <EventEditorPage />
+              </RequireOrganizer>
             ),
           },
           { path: 'login', element: <LoginPage /> },

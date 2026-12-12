@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react'
-import { CalendarOutlined, LoginOutlined, ProfileOutlined } from '@ant-design/icons'
+import {
+  CalendarOutlined,
+  LoginOutlined,
+  ProfileOutlined,
+  ScheduleOutlined,
+} from '@ant-design/icons'
 import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -32,6 +37,9 @@ export const MobileTabBar = observer(() => {
   const tabs: Tab[] = [{ to: '/', end: true, icon: <CalendarOutlined />, label: t('nav.catalog') }]
   if (auth.isAuthenticated) {
     tabs.push({ to: '/bookings', icon: <ProfileOutlined />, label: t('nav.myBookings') })
+  }
+  if (auth.isOrganizer) {
+    tabs.push({ to: '/organizer', icon: <ScheduleOutlined />, label: t('nav.organizer') })
   }
   // Пока сессия восстанавливается, «Войти» не показываем, чтобы не мигала.
   if (auth.isResolved && !auth.isAuthenticated) {

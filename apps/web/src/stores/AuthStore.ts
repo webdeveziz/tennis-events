@@ -49,6 +49,14 @@ export class AuthStore {
     return this.user !== null && !this.user.emailVerified
   }
 
+  /**
+   * Может ли создавать события. Только для показа кабинета: права проверяет
+   * сервер, и спрятанная кнопка от чужих событий не защищает.
+   */
+  get isOrganizer(): boolean {
+    return this.user?.role === 'organizer' || this.user?.role === 'admin'
+  }
+
   get isResolved(): boolean {
     return this.status !== 'unknown'
   }

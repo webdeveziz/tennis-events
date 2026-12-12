@@ -4,8 +4,11 @@ import { AuthStore } from './AuthStore'
 import { BookingDetailsStore } from './BookingDetailsStore'
 import { BookingsStore } from './BookingsStore'
 import { EventDetailsStore } from './EventDetailsStore'
+import { EventEditorStore } from './EventEditorStore'
+import { EventParticipantsStore } from './EventParticipantsStore'
 import { EventsStore } from './EventsStore'
 import { NotificationsStore } from './NotificationsStore'
+import { OrganizerEventsStore } from './OrganizerEventsStore'
 import { PaymentStore } from './PaymentStore'
 
 /**
@@ -25,6 +28,10 @@ export class RootStore {
   readonly bookingDetails: BookingDetailsStore
   readonly payment: PaymentStore
   readonly notifications: NotificationsStore
+  /** Кабинет организатора: свои события, правка события, записавшиеся. */
+  readonly organizerEvents: OrganizerEventsStore
+  readonly eventEditor: EventEditorStore
+  readonly eventParticipants: EventParticipantsStore
 
   constructor(services: Services) {
     this.auth = new AuthStore(this, services.auth)
@@ -34,6 +41,9 @@ export class RootStore {
     this.bookingDetails = new BookingDetailsStore(this, services.bookings)
     this.payment = new PaymentStore(this, services.payments)
     this.notifications = new NotificationsStore(this, services.notifications)
+    this.organizerEvents = new OrganizerEventsStore(this, services.events)
+    this.eventEditor = new EventEditorStore(this, services.events)
+    this.eventParticipants = new EventParticipantsStore(this, services.bookings)
 
     /**
      * Подписка, а не запрос: конструктор по-прежнему ничего не грузит.

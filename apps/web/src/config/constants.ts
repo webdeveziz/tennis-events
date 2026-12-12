@@ -19,6 +19,7 @@ export const LANGUAGE_STORAGE_KEY = 'te_language'
 
 export const CATALOG_PAGE_SIZE = 12
 export const BOOKINGS_PAGE_SIZE = 10
+export const ORGANIZER_EVENTS_PAGE_SIZE = 20
 
 /**
  * Ожидание подтверждения оплаты на экране брони: раз в 2 секунды, не

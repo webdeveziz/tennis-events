@@ -20,6 +20,14 @@ export const cancelBookingSchema = z.object({
   reason: z.string().trim().max(500, 'Причина не длиннее 500 символов').optional(),
 })
 
+/**
+ * Отметка организатора «игрок заплатил на месте». `received: false` снимает
+ * отметку — на случай, если поставили по ошибке не тому игроку.
+ */
+export const onsitePaymentSchema = z.object({
+  received: z.boolean({ error: 'Укажите, получены ли деньги' }),
+})
+
 /** Фильтры списка своих броней. */
 export const bookingFiltersSchema = z.object({
   status: z.enum(BOOKING_STATUSES, { error: 'Неизвестный статус брони' }).optional(),
@@ -38,4 +46,5 @@ export const bookingFiltersSchema = z.object({
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>
 export type CancelBookingInput = z.infer<typeof cancelBookingSchema>
+export type OnsitePaymentInput = z.infer<typeof onsitePaymentSchema>
 export type BookingFilters = z.infer<typeof bookingFiltersSchema>

@@ -30,3 +30,9 @@ bookingRoutes.get('/event/:eventId', controller.listForEvent)
 
 bookingRoutes.get('/:id', controller.getById)
 bookingRoutes.post('/:id/cancel', controller.cancel)
+
+/**
+ * Отметка «деньги получены на месте». Роль, как и у списка записавшихся,
+ * проверяет сервис: нужен организатор именно этого события.
+ */
+bookingRoutes.post('/:id/onsite-payment', controller.markOnsitePayment)

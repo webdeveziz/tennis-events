@@ -1,3 +1,5 @@
+import dayjs from 'dayjs'
+import 'dayjs/locale/ru'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import type { Language } from '@/config/constants'
@@ -28,6 +30,7 @@ const readStoredLanguage = (): Language => {
 export const changeLanguage = async (language: Language): Promise<void> => {
   await i18n.changeLanguage(language)
   document.documentElement.lang = language
+  dayjs.locale(language)
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
   } catch {
@@ -37,6 +40,11 @@ export const changeLanguage = async (language: Language): Promise<void> => {
 
 const initialLanguage = readStoredLanguage()
 document.documentElement.lang = initialLanguage
+/**
+ * Календарь antd (выбор даты события) берёт названия месяцев и дней недели у
+ * dayjs, а не у i18next: язык нужно переключать в обоих местах.
+ */
+dayjs.locale(initialLanguage)
 
 void i18n.use(initReactI18next).init({
   resources: {

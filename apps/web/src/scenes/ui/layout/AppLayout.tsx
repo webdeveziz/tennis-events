@@ -43,6 +43,11 @@ export const AppLayout = observer(() => {
               {t('nav.myBookings')}
             </NavLink>
           ) : null}
+          {auth.isOrganizer ? (
+            <NavLink to="/organizer" className={navClass}>
+              {t('nav.organizer')}
+            </NavLink>
+          ) : null}
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">

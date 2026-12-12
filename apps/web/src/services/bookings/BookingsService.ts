@@ -1,8 +1,15 @@
-import type { BookingDto, CancelBookingInput, CreateBookingInput, Paginated } from '@tennis/shared'
+import type {
+  BookingDto,
+  CancelBookingInput,
+  CreateBookingInput,
+  EventBookingDto,
+  OnsitePaymentInput,
+  Paginated,
+} from '@tennis/shared'
 import { ServiceCore } from '../core/ServiceCore'
 import type { BookingListQuery } from './dto/BookingListQuery'
 
-/** Брони текущего пользователя. */
+/** Брони: свои — для игрока, записавшиеся на событие — для организатора. */
 export class BookingsService extends ServiceCore {
   /**
    * Записаться. Статус брони выбирает сервер: `pending` (место есть, нужно
@@ -22,5 +29,19 @@ export class BookingsService extends ServiceCore {
 
   cancel(id: string, input: CancelBookingInput): Promise<BookingDto> {
     return this.post<BookingDto>(`/bookings/${encodeURIComponent(id)}/cancel`, input)
+  }
+
+  /** Записавшиеся на событие, с телефонами. Только организатору этого события и администратору. */
+  listForEvent(eventId: string, signal?: AbortSignal): Promise<EventBookingDto[]> {
+    return this.get<EventBookingDto[]>(
+      `/bookings/event/${encodeURIComponent(eventId)}`,
+      undefined,
+      signal,
+    )
+  }
+
+  /** Отметить или снять отметку «деньги получены на месте». */
+  markOnsitePayment(id: string, input: OnsitePaymentInput): Promise<EventBookingDto> {
+    return this.post<EventBookingDto>(`/bookings/${encodeURIComponent(id)}/onsite-payment`, input)
   }
 }

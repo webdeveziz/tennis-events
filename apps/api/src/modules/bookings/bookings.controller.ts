@@ -3,6 +3,7 @@ import {
   bookingFiltersSchema,
   cancelBookingSchema,
   createBookingSchema,
+  onsitePaymentSchema,
 } from '@tennis/shared'
 import { z } from 'zod'
 import * as service from './bookings.service.js'
@@ -52,4 +53,11 @@ export const listForEvent: RequestHandler = async (req, res) => {
   const { eventId } = eventIdParamSchema.parse(req.params)
 
   res.json(await service.listForEvent(eventId, req.user!))
+}
+
+export const markOnsitePayment: RequestHandler = async (req, res) => {
+  const { id } = idParamSchema.parse(req.params)
+  const input = onsitePaymentSchema.parse(req.body)
+
+  res.json(await service.markOnsitePayment(id, input, req.user!))
 }

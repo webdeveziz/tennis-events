@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { createEventSchema } from '@tennis/shared'
 import { issueText, issuesToFields } from '../formErrors'
+import { eventFormField } from '../eventForm'
 
 describe('issuesToFields', () => {
   it('раскладывает ошибки по полям, первая выигрывает', () => {
@@ -75,5 +77,53 @@ describe('issueText', () => {
     const issue = { path: ['phone'], message: 'Телефон в формате +7…', code: 'invalid_format' }
     expect(issueText(issue)).toBeNull()
     expect(issuesToFields([issue], () => undefined)).toEqual({ phone: 'Телефон в формате +7…' })
+  })
+})
+
+describe('issueText — форма события', () => {
+  it('реальные ошибки createEventSchema получают свои фразы', () => {
+    const parsed = createEventSchema.safeParse({
+      title: 'Ам',
+      description: 'Коротко',
+      startsAt: '2020-01-01T10:00:00.000Z',
+      durationMinutes: undefined,
+      venue: { name: 'К', address: 'ул. Садовая, 1', coordinates: { lat: 120, lng: 37.6 } },
+      priceKopecks: 2_000_000,
+      maxPlayers: 1,
+      level: 'beginner',
+      format: 'american',
+    })
+    const keys = Object.fromEntries(
+      (parsed.error?.issues ?? []).map((issue) => {
+        const field = eventFormField(issue.path)
+        return [field, issueText({ ...issue, path: [field] })?.key]
+      }),
+    )
+    expect(keys).toEqual({
+      title: 'validation.titleMin',
+      description: 'validation.descriptionMin',
+      durationMinutes: 'validation.required',
+      venueName: 'validation.venueNameMin',
+      lat: 'validation.lat',
+      priceRubles: 'validation.priceMax',
+      maxPlayers: 'validation.playersMin',
+    })
+  })
+
+  it('дата в прошлом — своя фраза', () => {
+    const parsed = createEventSchema.safeParse({
+      title: 'Американка',
+      description: 'Играем пары, меняемся каждый гейм.',
+      startsAt: '2020-01-01T10:00:00.000Z',
+      durationMinutes: 120,
+      venue: { name: 'Корт', address: 'ул. Садовая, 1', coordinates: { lat: 55, lng: 37 } },
+      priceKopecks: 0,
+      maxPlayers: 8,
+      level: 'beginner',
+      format: 'american',
+    })
+    expect(parsed.error?.issues.map((issue) => issueText(issue)?.key)).toEqual([
+      'validation.startsAtPast',
+    ])
   })
 })

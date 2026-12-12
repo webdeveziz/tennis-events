@@ -23,8 +23,11 @@ export type BookingWithEvent = Booking & {
   payments: Payment[]
 }
 
-/** Бронь вместе с игроком: то, что видит организатор в списке записавшихся. */
-export type BookingWithUser = Booking & { user: User }
+/**
+ * Бронь вместе с игроком: то, что видит организатор в списке записавшихся.
+ * Из платежей нужны только успешные и только сам факт: «оплачено на сайте».
+ */
+export type BookingWithUser = Booking & { user: User; payments: Array<{ id: string }> }
 
 /**
  * Номера в очереди ожидания: идентификатор брони → позиция, начиная с 1.
@@ -70,9 +73,15 @@ export const toBookingDto = (
   payment: booking.payments[0] ? toPaymentDto(booking.payments[0]) : null,
 })
 
+/**
+ * @param eventPriceKopecks  текущая цена события: цену брони считаем по ней
+ *   и по цене на момент записи (bookingPrice.ts). Событие у всех строк
+ *   списка одно, поэтому цена передаётся числом, а не тянется с каждой бронью.
+ */
 export const toEventBookingDto = (
   booking: BookingWithUser,
   waitlistPosition: number | null,
+  eventPriceKopecks: number,
 ): EventBookingDto => ({
   id: booking.id,
   status: booking.status,
@@ -81,5 +90,8 @@ export const toEventBookingDto = (
   contactPhone: booking.user.phone,
   notes: booking.notes,
   waitlistPosition: booking.status === 'waitlisted' ? waitlistPosition : null,
+  priceKopecks: bookingBasePrice(booking.priceKopecks, eventPriceKopecks),
+  paidOnline: booking.payments.length > 0,
+  onsitePaidAt: booking.onsitePaidAt?.toISOString() ?? null,
   createdAt: booking.createdAt.toISOString(),
 })

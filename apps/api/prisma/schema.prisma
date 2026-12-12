@@ -188,6 +188,11 @@ model Booking {
   /// скидка — касается. null — у броней, созданных до появления поля.
   priceKopecks Int?
 
+  /// Когда организатор отметил, что игрок отдал деньги администратору на
+  /// месте. null — не отмечено. Только для оплаты на месте: онлайн-оплату
+  /// подтверждает вебхук провайдера, а не человек.
+  onsitePaidAt DateTime? @db.Timestamptz(3)
+
   event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   payments Payment[]

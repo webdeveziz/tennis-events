@@ -169,6 +169,12 @@ export interface EventBookingDto {
   contactPhone: string | null
   notes: string | null
   waitlistPosition: number | null
+  /** Сколько стоит участие по этой брони, копейки — сумма, которую берёт администратор. */
+  priceKopecks: number
+  /** Оплачено на сайте: отмечать оплату на месте у такой брони незачем. */
+  paidOnline: boolean
+  /** Когда организатор отметил, что деньги получены на месте. Не отмечено — null. */
+  onsitePaidAt: string | null
   createdAt: string
 }
 

@@ -6,6 +6,7 @@ import type {
   CancelBookingInput,
   CreateBookingInput,
   EventBookingDto,
+  OnsitePaymentInput,
   Paginated,
 } from '@tennis/shared'
 import {
@@ -22,7 +23,9 @@ import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
 import { aboutBooking, notify } from '../notifications/index.js'
 import { refundBooking } from '../payments/index.js'
+import { bookingBasePrice } from './bookingPrice.js'
 import * as repo from './bookings.repository.js'
+import { ONSITE_MARK_MESSAGES, onsiteMarkBlocker } from './onsitePayment.js'
 import { graceCutoff, isPaymentOverdue } from './paymentDeadline.js'
 import { promoteFromWaitlist, seatFieldsFor } from './waitlist.js'
 import type { BookingWithEvent, EventRow } from './dto/booking.dto.js'
@@ -132,6 +135,8 @@ export const create = async (input: CreateBookingInput, actor: Actor): Promise<B
         // Новая запись — новые условия: цена фиксируется заново.
         priceKopecks: event.priceKopecks,
         paymentReminderSentAt: null,
+        // Отметка об оплате на месте относилась к прошлой записи, не к этой.
+        onsitePaidAt: null,
         notes: input.notes ?? null,
         cancelledAt: null,
         cancelledReason: null,
@@ -396,7 +401,11 @@ export const cancelAllForEvent = async (eventId: string): Promise<number> => {
   const { count, paidBookingIds } = await repo.transaction(async (tx) => {
     await repo.lockEvent(tx, eventId)
     const event = await repo.findEvent(tx, eventId)
-    const result = await repo.cancelActiveBookingsOfEvent(tx, eventId, 'Организатор отменил событие')
+    const result = await repo.cancelActiveBookingsOfEvent(
+      tx,
+      eventId,
+      'Организатор отменил событие',
+    )
 
     // Каждому, кто был записан (включая лист ожидания), — уведомление.
     if (event) {
@@ -514,5 +523,64 @@ export const listForEvent = async (eventId: string, actor: Actor): Promise<Event
     bookings.filter((booking) => booking.status === 'waitlisted'),
   )
 
-  return bookings.map((booking) => toEventBookingDto(booking, positions.get(booking.id) ?? null))
+  return bookings.map((booking) =>
+    toEventBookingDto(booking, positions.get(booking.id) ?? null, event.priceKopecks),
+  )
+}
+
+/**
+ * Организатор отмечает: игрок отдал деньги администратору на месте (или
+ * снимает отметку, если поставил её по ошибке).
+ *
+ * Сайт эти деньги не видит, поэтому отметка — единственный способ для
+ * организатора понять, кто уже заплатил, а с кого ещё взять. На статус
+ * брони она не влияет: `paid` при оплате на месте и так значит «место
+ * закреплено» (см. docs/03-domain.md, «Оплата на месте»).
+ *
+ * Доступ — как к списку записавшихся: организатор этого события или
+ * администратор. Сам игрок отметить себя оплатившим не может, иначе отметка
+ * ничего бы не стоила. Чужой бронь для него выглядит как «не найдено» —
+ * так же, как в остальных методах.
+ *
+ * Отметка идёт под блокировкой события, с перечитыванием брони: её могли
+ * отменить в соседней вкладке, и отметка на отменённой брони сбила бы
+ * организатора с толку.
+ */
+export const markOnsitePayment = async (
+  id: string,
+  input: OnsitePaymentInput,
+  actor: Actor,
+): Promise<EventBookingDto> => {
+  const booking = await requireVisibleBooking(id, actor)
+
+  if (!isOwnerOrAdmin(booking.event.organizerId, actor)) {
+    throw new ForbiddenError('Отмечать оплату может только организатор события')
+  }
+
+  const updated = await repo.transaction(async (tx) => {
+    await repo.lockEvent(tx, booking.eventId)
+
+    // Событие тоже перечитываем: цену могли поменять, пока мы ждали блокировку.
+    const event = await repo.findEvent(tx, booking.eventId)
+    const fresh = await repo.findBookingWithUser(tx, id)
+    if (!event || !fresh) throw new NotFoundError('Бронь не найдена')
+
+    const blocker = onsiteMarkBlocker({
+      status: fresh.status,
+      priceKopecks: bookingBasePrice(fresh.priceKopecks, event.priceKopecks),
+      paidOnline: fresh.payments.length > 0,
+    })
+    if (blocker) throw new ConflictError(ONSITE_MARK_MESSAGES[blocker])
+
+    /**
+     * Повторная отметка не сдвигает время: важен момент, когда деньги
+     * получили впервые, а двойной клик не должен его переписать.
+     */
+    const onsitePaidAt = input.received ? (fresh.onsitePaidAt ?? new Date()) : null
+    await repo.updateBooking(tx, fresh.id, { onsitePaidAt })
+
+    return { booking: { ...fresh, onsitePaidAt }, eventPriceKopecks: event.priceKopecks }
+  })
+
+  return toEventBookingDto(updated.booking, null, updated.eventPriceKopecks)
 }
