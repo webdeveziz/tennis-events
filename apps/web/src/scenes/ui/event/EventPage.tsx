@@ -42,6 +42,12 @@ export const EventPage = observer(() => {
     <div className="flex flex-col gap-6">
       <Link to="/">← {t('event.back')}</Link>
 
+      {/*
+        Порядок блоков — для телефона: сначала что, где и когда, сразу за этим
+        цена и кнопка записи, потом описание и участники. Иначе до кнопки
+        пришлось бы листать весь текст. На десктопе карточка с ценой уходит в
+        правую колонку на всю высоту и прилипает при прокрутке.
+      */}
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap gap-1">
@@ -66,7 +72,29 @@ export const EventPage = observer(() => {
             <dt className="text-ink/60">{t('event.organizer')}</dt>
             <dd className="m-0">{event.organizer.displayName}</dd>
           </dl>
+        </div>
 
+        <Card className="h-fit lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="flex flex-col gap-4">
+            <div>
+              <Typography.Text type="secondary">{t('event.price')}</Typography.Text>
+              <Typography.Title level={3} className="!mt-0 !mb-0">
+                {event.priceKopecks === 0
+                  ? t('catalog.free')
+                  : formatMoney(event.priceKopecks, i18n.language)}
+              </Typography.Title>
+              <Typography.Text type="secondary" className="block">
+                {t('catalog.seats', {
+                  taken: String(event.takenSeats),
+                  max: String(event.maxPlayers),
+                })}
+              </Typography.Text>
+            </div>
+            <EventActions />
+          </div>
+        </Card>
+
+        <div className="flex min-w-0 flex-col gap-4">
           <Typography.Paragraph className="whitespace-pre-line">
             {event.description}
           </Typography.Paragraph>
@@ -90,26 +118,6 @@ export const EventPage = observer(() => {
             )}
           </section>
         </div>
-
-        <Card className="h-fit lg:sticky lg:top-6">
-          <div className="flex flex-col gap-4">
-            <div>
-              <Typography.Text type="secondary">{t('event.price')}</Typography.Text>
-              <Typography.Title level={3} className="!mt-0 !mb-0">
-                {event.priceKopecks === 0
-                  ? t('catalog.free')
-                  : formatMoney(event.priceKopecks, i18n.language)}
-              </Typography.Title>
-              <Typography.Text type="secondary">
-                {t('catalog.seats', {
-                  taken: String(event.takenSeats),
-                  max: String(event.maxPlayers),
-                })}
-              </Typography.Text>
-            </div>
-            <EventActions />
-          </div>
-        </Card>
       </div>
     </div>
   )

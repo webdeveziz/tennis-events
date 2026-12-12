@@ -4,6 +4,7 @@ import { Badge, Button, Drawer, Empty, Popover, Typography } from 'antd'
 import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { PHONE_MEDIA_QUERY } from '@/config/layout'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useStore } from '@/hooks/useStore'
 import { formatDateTime } from '@/utils/format'
@@ -20,7 +21,7 @@ export const NotificationBell = observer(() => {
   const navigate = useNavigate()
   const view = useNotificationView()
   const [open, setOpen] = useState(false)
-  const isPhone = useMediaQuery('(max-width: 639px)')
+  const isPhone = useMediaQuery(PHONE_MEDIA_QUERY)
 
   const openItem = (id: string, link: string) => {
     void notifications.markRead(id)

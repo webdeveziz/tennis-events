@@ -8,10 +8,12 @@ export const en: Dictionary = {
   hero: {
     title: 'Tennis near you',
     subtitle: 'Americano, round robin or a tournament — pick your level, join and pay in a minute.',
+    dragHint: 'Drag to turn the stadium',
   },
   nav: {
     catalog: 'Events',
     myBookings: 'My bookings',
+    label: 'Sections',
   },
   language: {
     label: 'Language',

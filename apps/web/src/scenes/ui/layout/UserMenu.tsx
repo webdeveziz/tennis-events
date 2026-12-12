@@ -25,9 +25,11 @@ export const UserMenu = observer(() => {
     )
   }
 
+  // На телефоне «Войти» — во вкладках внизу, в шапке она была бы второй.
   return (
     <Button
       type="primary"
+      className="!hidden sm:!inline-flex"
       onClick={() => void navigate('/login', { state: { from: location.pathname } })}
     >
       {t('auth.login')}

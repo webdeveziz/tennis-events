@@ -27,12 +27,16 @@ import { createNet } from './objects/createNet'
 import { createSky, sunDirectionFor } from './objects/createSky'
 import { createStadium } from './objects/createStadium'
 import type { QualityLevel, QualitySettings } from './quality'
-import { cameraPositionAt } from './cameraPath'
+import { autoOffsetAt, cameraPositionAt } from './cameraPath'
+import { CourtControls } from './CourtControls'
+import { OrbitControl } from './orbitControl'
 import { ballStateAt } from './rally'
 
 export interface CourtSceneOptions {
   reducedMotion: boolean
   quality: QualityLevel
+  /** Пользователь впервые взялся за стадион — можно убрать подсказку «потяните». */
+  onFirstInteraction?: () => void
 }
 
 /**
@@ -41,6 +45,10 @@ export interface CourtSceneOptions {
  * Это обычный класс, а не React-компонент. Снаружи с ним делают ровно
  * четыре вещи: создают, сообщают размер, сообщают, видна ли сцена, и
  * уничтожают. Как она устроена внутри, React не знает.
+ *
+ * Стадион можно повернуть мышью или пальцем (CourtControls → OrbitControl):
+ * пока пользователь крутит его или он докручивается по инерции, кадры
+ * рисуются, даже если собственная анимация выключена.
  *
  * Анимация крутится, только когда в ней есть смысл:
  *  - вкладка открыта (`document.hidden` — нет);
@@ -67,6 +75,10 @@ export class CourtScene {
   private readonly ball: BallRig
   private readonly crowd: Crowd
   private readonly dust: Dust | null = null
+
+  private readonly control = new OrbitControl()
+  private readonly controls: CourtControls
+  private onFirstInteraction: (() => void) | undefined
 
   private reducedMotion: boolean
   private inView = true
@@ -148,6 +160,13 @@ export class CourtScene {
       this.composer.addPass(this.output)
     }
 
+    this.onFirstInteraction = options.onFirstInteraction
+    this.controls = new CourtControls(this.canvas, this.control, {
+      autoOffset: () => autoOffsetAt(this.sceneTime, this.reducedMotion),
+      inertia: () => !this.reducedMotion,
+      onChange: this.onControlChange,
+    })
+
     document.addEventListener('visibilitychange', this.onVisibilityChange)
   }
 
@@ -192,6 +211,7 @@ export class CourtScene {
 
   dispose(): void {
     this.stop()
+    this.controls.dispose()
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     this.bloom?.dispose()
     this.output?.dispose()
@@ -258,13 +278,34 @@ export class CourtScene {
     this.camera.updateProjectionMatrix()
   }
 
-  private get shouldAnimate(): boolean {
-    return this.hasSize && this.inView && !this.reducedMotion && !this.tooSlow && !document.hidden
+  /** Собственная анимация сцены: мяч, зрители, облёт камеры. */
+  private get animates(): boolean {
+    return !this.reducedMotion && !this.tooSlow
+  }
+
+  /** Нужны ли кадры: идёт анимация или пользователь крутит стадион. */
+  private get shouldRun(): boolean {
+    return (
+      this.hasSize && this.inView && !document.hidden && (this.animates || this.control.isMoving)
+    )
+  }
+
+  /** Время сцены: при «уменьшить движение» — всегда один и тот же кадр. */
+  private get sceneTime(): number {
+    return this.reducedMotion ? RENDER.staticFrameTime : this.elapsed
   }
 
   private syncLoop(): void {
-    if (this.shouldAnimate) this.start()
+    if (this.shouldRun) this.start()
     else this.stop()
+  }
+
+  private readonly onControlChange = (): void => {
+    if (this.onFirstInteraction) {
+      this.onFirstInteraction()
+      this.onFirstInteraction = undefined
+    }
+    this.syncLoop()
   }
 
   private start(): void {
@@ -287,10 +328,13 @@ export class CourtScene {
         ? 0
         : Math.min((timestamp - this.lastTimestamp) / 1000, RENDER.maxFrameStep)
     this.lastTimestamp = timestamp
-    this.elapsed += delta
+    // Пока крутят замерший стадион (слабое устройство, «уменьшить
+    // движение»), время сцены стоит: двигается только камера.
+    if (this.animates) this.elapsed += delta
+    this.control.step(delta)
 
     this.renderFrame()
-    this.frameId = this.tooSlow ? null : requestAnimationFrame(this.tick)
+    this.frameId = this.shouldRun ? requestAnimationFrame(this.tick) : null
   }
 
   /**
@@ -323,8 +367,7 @@ export class CourtScene {
   }
 
   private renderFrame(): void {
-    const time = this.reducedMotion ? RENDER.staticFrameTime : this.elapsed
-    this.update(time)
+    this.update(this.sceneTime)
 
     if (this.composer) this.composer.render()
     else this.renderer.render(this.scene, this.camera)
@@ -339,7 +382,7 @@ export class CourtScene {
 
   private updateCamera(time: number): void {
     // Траектория — в cameraPath.ts: там её проверяет тест на всём облёте.
-    const position = cameraPositionAt(time, this.reducedMotion)
+    const position = cameraPositionAt(time, this.reducedMotion, this.control.view)
     this.camera.position.set(position.x, position.y, position.z)
 
     // Взгляд чуть-чуть следует за мячом — как оператор трансляции.

@@ -10,9 +10,10 @@ export const CatalogFilters = observer(() => {
   const { t } = useTranslation()
 
   return (
-    <div className="flex flex-wrap gap-3">
+    // На телефоне — два поля на всю ширину, по половине: в них проще попасть пальцем.
+    <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
       <Select
-        className="min-w-48"
+        className="min-w-0 sm:min-w-48"
         allowClear
         aria-label={t('catalog.level')}
         placeholder={t('catalog.anyLevel')}
@@ -21,7 +22,7 @@ export const CatalogFilters = observer(() => {
         options={PLAYER_LEVELS.map((level) => ({ value: level, label: t(`levels.${level}`) }))}
       />
       <Select
-        className="min-w-48"
+        className="min-w-0 sm:min-w-48"
         allowClear
         aria-label={t('catalog.format')}
         placeholder={t('catalog.anyFormat')}

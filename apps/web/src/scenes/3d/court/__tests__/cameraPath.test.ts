@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CAMERA } from '../courtConfig'
+import { CAMERA, CONTROLS } from '../courtConfig'
 import { cameraPositionAt, orbitAt } from '../cameraPath'
-import { standSurfaceHeight } from '../layout'
+import { standSurfaceHeight, towerPositions } from '../layout'
 
 /**
  * Облёт камеры проверяется по геометрии, а не скриншотами: полный круг
@@ -19,6 +19,9 @@ const target = { x: 0, y: CAMERA.targetY, z: 0 }
 
 /** Минимальный зазор над головами зрителей, м. */
 const CLEARANCE = 0.5
+
+/** Минимальное расстояние по горизонтали от камеры до столба вышки, м. */
+const TOWER_CLEARANCE = 3
 
 describe('cameraPositionAt', () => {
   /**
@@ -54,6 +57,46 @@ describe('cameraPositionAt', () => {
     const b = cameraPositionAt(123.4, true)
     expect(a).toEqual(b)
     expect(a.y).toBeGreaterThan(standSurfaceHeight(a.x, a.z) + CLEARANCE)
+  })
+})
+
+/**
+ * Пользователь может повернуть камеру на любой угол и поднять её в пределах
+ * CONTROLS, а облёт добавит сверху свою дугу и «дыхание». Перебираем все
+ * углы с шагом в градус и крайние высоты — самый низкий и самый высокий
+ * случай.
+ */
+describe('камера, повёрнутая пользователем', () => {
+  const yaws = Array.from({ length: 360 }, (_, i) => (i * Math.PI) / 180)
+  const lowest = CONTROLS.minLift - CAMERA.heightBreath
+  const highest = CONTROLS.maxLift + CAMERA.heightBreath
+  const positions = yaws.flatMap((yaw) =>
+    [lowest, highest].map((lift) => orbitAt(0, true, { yaw, lift, autoWeight: 0 })),
+  )
+
+  it('на любом угле и высоте не заходит внутрь трибуны', () => {
+    const bad = positions.filter((p) => p.y < standSurfaceHeight(p.x, p.z) + CLEARANCE)
+    expect(bad.slice(0, 3)).toEqual([])
+  })
+
+  it('на любом угле и высоте видит корт поверх трибун', () => {
+    const blocked = positions.filter((p) => {
+      for (let k = 0.02; k < 1; k += 0.02) {
+        const x = p.x + (target.x - p.x) * k
+        const y = p.y + (target.y - p.y) * k
+        const z = p.z + (target.z - p.z) * k
+        if (y < standSurfaceHeight(x, z)) return true
+      }
+      return false
+    })
+    expect(blocked.slice(0, 3)).toEqual([])
+  })
+
+  it('не задевает вышки прожекторов', () => {
+    const tooClose = positions.filter((p) =>
+      towerPositions.some(([tx, tz]) => Math.hypot(p.x - tx, p.z - tz) < TOWER_CLEARANCE),
+    )
+    expect(tooClose.slice(0, 3)).toEqual([])
   })
 })
 

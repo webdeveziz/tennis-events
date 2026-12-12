@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom'
+import { PageContainer } from '@/components/PageContainer'
 import { LoginPage } from '@/scenes/ui/auth/LoginPage'
 import { RequireAuth } from '@/scenes/ui/auth/RequireAuth'
 import { BookingPage } from '@/scenes/ui/bookings/BookingPage'
@@ -16,27 +17,33 @@ export const router = createBrowserRouter([
   {
     element: <AppLayout />,
     children: [
+      // Главная — на всю ширину окна: баннер со стадионом от края до края.
       { index: true, element: <CatalogPage /> },
-      { path: 'events/:id', element: <EventPage /> },
       {
-        path: 'bookings',
-        element: (
-          <RequireAuth>
-            <MyBookingsPage />
-          </RequireAuth>
-        ),
+        element: <PageContainer />,
+        children: [
+          { path: 'events/:id', element: <EventPage /> },
+          {
+            path: 'bookings',
+            element: (
+              <RequireAuth>
+                <MyBookingsPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            // Сюда платёжный провайдер возвращает пользователя после оплаты.
+            path: 'bookings/:id',
+            element: (
+              <RequireAuth>
+                <BookingPage />
+              </RequireAuth>
+            ),
+          },
+          { path: 'login', element: <LoginPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
       },
-      {
-        // Сюда платёжный провайдер возвращает пользователя после оплаты.
-        path: 'bookings/:id',
-        element: (
-          <RequireAuth>
-            <BookingPage />
-          </RequireAuth>
-        ),
-      },
-      { path: 'login', element: <LoginPage /> },
-      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ])
