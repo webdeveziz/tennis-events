@@ -30,11 +30,16 @@ export const EventCard = ({ event }: EventCardProps) => {
         </Typography.Text>
 
         <div className="mt-4 flex items-end justify-between gap-2">
-          <Typography.Text strong className="text-lg">
-            {event.priceKopecks === 0
-              ? t('catalog.free')
-              : formatMoney(event.priceKopecks, i18n.language)}
-          </Typography.Text>
+          <span>
+            <Typography.Text strong className="text-lg">
+              {event.priceKopecks === 0
+                ? t('catalog.free')
+                : formatMoney(event.priceKopecks, i18n.language)}
+            </Typography.Text>
+            {event.priceKopecks > 0 && event.paymentMode === 'onsite' ? (
+              <Typography.Text type="secondary"> · {t('catalog.payOnsite')}</Typography.Text>
+            ) : null}
+          </span>
 
           <Typography.Text type={isFull ? 'warning' : 'secondary'}>
             {isFull

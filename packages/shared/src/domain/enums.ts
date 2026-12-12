@@ -46,6 +46,16 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 export const PAYMENT_METHODS = ['card', 'sbp', 'yoomoney'] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
+/**
+ * Как игрок платит за участие.
+ *  - `online` — на сайте через платёжного провайдера, место держится до оплаты;
+ *  - `onsite` — на месте, администратору площадки: место закрепляется сразу
+ *    при записи, онлайн-оплата выключена.
+ * Режим один на всю платформу и задаётся настройкой сервера (PAYMENT_MODE).
+ */
+export const PAYMENT_MODES = ['online', 'onsite'] as const
+export type PaymentMode = (typeof PAYMENT_MODES)[number]
+
 /** Статусы, при которых бронь занимает место в событии. */
 export const SEAT_HOLDING_STATUSES: readonly BookingStatus[] = ['pending', 'paid']
 

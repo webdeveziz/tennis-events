@@ -3,6 +3,7 @@ import type { BookingDto, EventBookingDto } from '@tennis/shared'
 import { toPublicUser } from '../../auth/dto/auth.dto.js'
 import { toEventListItem } from '../../events/dto/event.dto.js'
 import { toPaymentDto } from '../../payments/dto/payment.dto.js'
+import { bookingBasePrice } from '../bookingPrice.js'
 
 /**
  * Отображение брони из базы в ответ API.
@@ -63,6 +64,7 @@ export const toBookingDto = (
   waitlistPosition: booking.status === 'waitlisted' ? waitlistPosition : null,
   // Срок от прошлого ожидания оплаты может остаться в строке — наружу только у pending.
   paymentDueAt: booking.status === 'pending' ? (booking.paymentDueAt?.toISOString() ?? null) : null,
+  priceKopecks: bookingBasePrice(booking.priceKopecks, booking.event.priceKopecks),
   cancelledAt: booking.cancelledAt?.toISOString() ?? null,
   cancelledReason: booking.cancelledReason,
   payment: booking.payments[0] ? toPaymentDto(booking.payments[0]) : null,

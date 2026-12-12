@@ -4,6 +4,7 @@ import type {
   EventStatus,
   NotificationType,
   PaymentMethod,
+  PaymentMode,
   PaymentStatus,
   PlayerLevel,
   UserRole,
@@ -73,6 +74,8 @@ export interface EventListItem {
   format: EventFormat
   status: EventStatus
   coverUrl: string | null
+  /** Где платить: на сайте или на месте администратору. */
+  paymentMode: PaymentMode
 }
 
 export interface EventDetail extends EventListItem {
@@ -85,6 +88,11 @@ export interface EventDetail extends EventListItem {
     status: BookingStatus
     /** До какого момента оплатить — только у `pending`, иначе null. */
     paymentDueAt: string | null
+    /**
+     * Сколько стоит участие по этой брони, копейки: цена при записи или
+     * текущая, что меньше. Может быть меньше цены события.
+     */
+    priceKopecks: number
   } | null
 }
 
@@ -132,6 +140,12 @@ export interface BookingDto {
    * `PAYMENT_EXPIRED_REASON`, место уходит следующему в очереди.
    */
   paymentDueAt: string | null
+  /**
+   * Сколько стоит участие по этой брони, копейки: цена при записи или
+   * текущая цена события, что меньше. При оплате на месте — сумма для
+   * администратора.
+   */
+  priceKopecks: number
   /** Когда и почему бронь отменили. У действующей брони — null. */
   cancelledAt: string | null
   cancelledReason: string | null

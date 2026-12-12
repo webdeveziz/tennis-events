@@ -77,6 +77,7 @@ node -e "console.log(crypto.randomBytes(48).toString('base64url'))"
 
 | Переменная | Зачем |
 |---|---|
+| `PAYMENT_MODE` | `onsite` (по умолчанию) — платят на месте администратору, место закрепляется сразу, онлайн-оплаты нет; `online` — оплата на сайте через провайдера |
 | `PAYMENT_PROVIDER` | `mock` — заглушка для разработки, `yookassa` — настоящие платежи |
 | `YOOKASSA_SHOP_ID` | идентификатор магазина ЮKassa; обязателен при `yookassa` |
 | `YOOKASSA_SECRET_KEY` | секретный ключ ЮKassa; обязателен при `yookassa` |

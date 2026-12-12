@@ -12,4 +12,8 @@ export {
 } from './bookings.service.js'
 
 /** Фоновые задачи по срокам оплаты — запускаются по таймеру из server.ts. */
-export { expireOverdueBookings, remindUpcomingDeadlines } from './bookings.service.js'
+export {
+  confirmPendingForOnsitePayment,
+  expireOverdueBookings,
+  remindUpcomingDeadlines,
+} from './bookings.service.js'

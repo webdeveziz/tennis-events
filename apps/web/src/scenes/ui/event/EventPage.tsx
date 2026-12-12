@@ -89,6 +89,11 @@ export const EventPage = observer(() => {
                   max: String(event.maxPlayers),
                 })}
               </Typography.Text>
+              {event.priceKopecks > 0 && event.paymentMode === 'onsite' ? (
+                <Typography.Text type="secondary" className="block">
+                  {t('event.payOnsite')}
+                </Typography.Text>
+              ) : null}
             </div>
             <EventActions />
           </div>

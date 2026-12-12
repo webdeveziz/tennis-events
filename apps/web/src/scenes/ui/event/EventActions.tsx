@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useErrorText } from '@/hooks/useErrorText'
 import { useManagers } from '@/hooks/useManagers'
 import { useStore } from '@/hooks/useStore'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 /**
  * Что пользователь может сделать с событием прямо сейчас.
@@ -33,7 +33,13 @@ export const EventActions = observer(() => {
             time: formatDateTime(booking.paymentDueAt, i18n.language),
           })
         : t('event.bookedPending'),
-      paid: t('event.bookedPaid'),
+      // При оплате на месте «записан» ещё не значит «заплатил» — напоминаем, сколько и кому.
+      paid:
+        event.paymentMode === 'onsite' && booking.priceKopecks > 0
+          ? t('event.bookedPaidOnsite', {
+              amount: formatMoney(booking.priceKopecks, i18n.language),
+            })
+          : t('event.bookedPaid'),
       waitlisted: t('event.bookedWaitlisted'),
     }[booking.status as 'pending' | 'paid' | 'waitlisted']
 

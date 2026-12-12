@@ -1,4 +1,5 @@
 import type { BookingStatus } from '@tennis/shared'
+import { env } from '../../config/env.js'
 import { logger } from '../../lib/logger.js'
 import * as repo from './bookings.repository.js'
 import { bookingBasePrice } from './bookingPrice.js'
@@ -23,12 +24,18 @@ import { aboutBooking, notify } from '../notifications/index.js'
 /**
  * С каким статусом бронь получает место.
  *
- * За бесплатное событие платить нечего, поэтому место закрепляется сразу —
- * статусом `paid` («место закреплено»). Иначе бронь висела бы в `pending`
- * в ожидании оплаты, которой никогда не будет.
+ * Место закрепляется сразу — статусом `paid` («место закреплено»), — когда
+ * платить на сайте нечего:
+ *  - событие бесплатное;
+ *  - платят на месте администратору (PAYMENT_MODE=onsite).
+ * Иначе бронь висела бы в `pending` в ожидании онлайн-оплаты, которой не
+ * будет, и срок оплаты отменил бы её.
+ *
+ * `paid` здесь значит «место закреплено», а не «деньги получены»: при оплате
+ * на месте деньги принимает администратор, и сайт об этом не знает.
  */
 export const seatStatusFor = (event: { priceKopecks: number }): BookingStatus =>
-  event.priceKopecks === 0 ? 'paid' : 'pending'
+  event.priceKopecks === 0 || env.PAYMENT_MODE === 'onsite' ? 'paid' : 'pending'
 
 /**
  * Поля брони, получившей место: статус и, если нужно платить, срок оплаты.

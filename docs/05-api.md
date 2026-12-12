@@ -226,7 +226,8 @@ Authorization: Bearer <accessToken>
 | `page` | ≥ 1 | по умолчанию 1 |
 | `perPage` | 1…60 | по умолчанию 12 |
 
-**200** — `Paginated<EventListItem>`:
+**200** — `Paginated<EventListItem>`. У каждого события есть `paymentMode`: `onsite` — платят на
+месте администратору, `online` — на сайте (подробно — [03-domain.md](03-domain.md#оплата-на-месте)).
 
 ```json
 {
@@ -419,12 +420,20 @@ cancelled | refunded ──записаться снова──▶ pending | pa
   "event": { "id": "…", "title": "…", "takenSeats": 8, "maxPlayers": 8, "…": "…" },
   "notes": "Приеду сразу с работы",
   "paymentDueAt": null,
+  "priceKopecks": 180000,
   "cancelledAt": null,
   "cancelledReason": null,
   "payment": null,
   "createdAt": "…"
 }
 ```
+
+`priceKopecks` — сколько стоит участие по этой брони: цена при записи или текущая цена события,
+что меньше. При оплате на месте это сумма для администратора. Та же сумма — в карточке события:
+`viewerBooking.priceKopecks`.
+
+При оплате на месте (`event.paymentMode: "onsite"`) бронь с местом сразу получает `paid` — «место
+закреплено», `paymentDueAt` у неё нет.
 
 `waitlistPosition` заполняется только у статуса `waitlisted`, у остальных — `null`.
 
@@ -597,6 +606,9 @@ pending ──▶ processing ──▶ succeeded ──▶ refunded
   и не вернёт деньги второй раз.
 
 ---
+
+> При оплате на месте (`PAYMENT_MODE=onsite`) онлайн-оплата выключена: `GET /api/payments/quote` и
+> `POST /api/payments` отвечают **409**.
 
 ### `GET /api/payments/quote?bookingId=…`
 

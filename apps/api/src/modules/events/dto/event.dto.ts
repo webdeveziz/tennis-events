@@ -1,7 +1,9 @@
 import type { Booking, Event, User } from '@prisma/client'
 import type { EventDetail, EventListItem } from '@tennis/shared'
 import { SEAT_HOLDING_STATUSES } from '@tennis/shared'
+import { env } from '../../../config/env.js'
 import { toPublicUser } from '../../auth/dto/auth.dto.js'
+import { bookingBasePrice } from '../../bookings/bookingPrice.js'
 
 /**
  * Отображение события из базы в ответ API.
@@ -47,6 +49,7 @@ export const toEventListItem = (event: EventWithCount): EventListItem => ({
   format: event.format,
   status: event.status,
   coverUrl: event.coverUrl,
+  paymentMode: env.PAYMENT_MODE,
 })
 
 /**
@@ -78,6 +81,7 @@ export const toEventDetail = (
             viewerBooking.status === 'pending'
               ? (viewerBooking.paymentDueAt?.toISOString() ?? null)
               : null,
+          priceKopecks: bookingBasePrice(viewerBooking.priceKopecks, event.priceKopecks),
         }
       : null,
   }

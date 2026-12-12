@@ -7,7 +7,7 @@ export const en: Dictionary = {
   },
   hero: {
     title: 'Tennis near you',
-    subtitle: 'Americano, round robin or a tournament — pick your level, join and pay in a minute.',
+    subtitle: 'Americano, round robin or a tournament — pick your level and join in a minute.',
     dragHint: 'Drag to turn the stadium',
   },
   nav: {
@@ -38,6 +38,7 @@ export const en: Dictionary = {
     seats: 'Seats: {{taken}} of {{max}}',
     full: 'Full — join the waitlist',
     free: 'Free',
+    payOnsite: 'pay on site',
     empty: 'No events match these filters',
   },
   levels: {
@@ -67,6 +68,8 @@ export const en: Dictionary = {
     bookedPending: 'Your spot is held — payment pending',
     bookedPendingUntil: 'Your spot is held until {{time}} — payment pending',
     bookedPaid: 'You are in',
+    bookedPaidOnsite: 'You are in. Pay the venue admin on site — {{amount}}',
+    payOnsite: 'Pay on site — to the venue admin',
     bookedWaitlisted: 'You are on the waitlist',
     closed: 'Registration is closed',
     finished: 'This event is over',
@@ -122,6 +125,8 @@ export const en: Dictionary = {
     eventCompleted:
       'The event is over and this booking was never confirmed, so it has been closed.',
     paid: 'Your spot is confirmed. See you on court!',
+    paidOnsite:
+      'Your spot is confirmed. Pay {{amount}} to the venue admin on site — see you on court!',
     refundInProgress: 'Booking cancelled. The refund is on its way — it usually takes a few days.',
     refunded: 'Money refunded.',
     cancelled: 'Booking cancelled.',

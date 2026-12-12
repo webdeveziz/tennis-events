@@ -71,6 +71,11 @@ const requireOwnBooking = async (bookingId: string, actor: Actor): Promise<Booki
  * блокировкой — потому что между этими моментами бронь могли отменить.
  */
 const assertPayable = (booking: BookingWithEventRow): void => {
+  // При оплате на месте онлайн-оплаты нет вовсе: место закреплено при записи.
+  if (env.PAYMENT_MODE === 'onsite') {
+    throw new ConflictError('Оплата на месте — администратору, оплатить на сайте нельзя')
+  }
+
   switch (booking.status) {
     case 'waitlisted':
       throw new ConflictError('Вы в листе ожидания — оплата откроется, когда освободится место')

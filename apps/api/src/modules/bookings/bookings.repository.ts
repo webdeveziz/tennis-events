@@ -315,6 +315,18 @@ export const claimPaymentReminder = async (tx: Tx, id: string, now: Date): Promi
  * Брони, ждущие оплаты, — сразу в «место закреплено». Для события, которое
  * стало бесплатным: платить нечего, а срок оплаты иначе отменил бы их.
  */
+/**
+ * Все брони, ждущие оплаты, — в «место закреплено». При переходе на оплату на
+ * месте: онлайн-оплата выключена, и срок оплаты иначе отменил бы их.
+ */
+export const confirmAllPendingBookings = async (): Promise<number> => {
+  const { count } = await prisma.booking.updateMany({
+    where: { status: 'pending' },
+    data: { status: 'paid', paymentDueAt: null },
+  })
+  return count
+}
+
 export const confirmPendingBookingsOfEvent = async (tx: Tx, eventId: string): Promise<number> => {
   const { count } = await tx.booking.updateMany({
     where: { eventId, status: 'pending' },

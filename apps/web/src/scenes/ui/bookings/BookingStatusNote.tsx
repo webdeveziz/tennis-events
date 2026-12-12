@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useTranslation } from 'react-i18next'
 import { EVENT_COMPLETED_REASON, PAYMENT_EXPIRED_REASON } from '@tennis/shared'
 import { useStore } from '@/hooks/useStore'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 /**
  * Пояснение к состоянию брони: что произошло и что делать дальше.
@@ -33,6 +33,18 @@ export const BookingStatusNote = observer(() => {
 
   switch (booking.status) {
     case 'paid':
+      // При оплате на месте сайт денег не видел — напоминаем, сколько отдать администратору.
+      if (booking.event.paymentMode === 'onsite' && booking.priceKopecks > 0) {
+        return (
+          <Alert
+            type="success"
+            showIcon
+            title={t('booking.paidOnsite', {
+              amount: formatMoney(booking.priceKopecks, i18n.language),
+            })}
+          />
+        )
+      }
       return <Alert type="success" showIcon title={t('booking.paid')} />
     case 'waitlisted':
       return (

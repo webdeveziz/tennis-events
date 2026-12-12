@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import { z } from 'zod'
+import { PAYMENT_MODES } from '@tennis/shared'
 
 /**
  * Переменные окружения.
@@ -43,6 +44,12 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
 
+  /**
+   * Где игроки платят за участие (подробно — PaymentMode в @tennis/shared).
+   * По умолчанию — на месте администратору: так платформа работает, пока
+   * онлайн-оплата не запущена. online — оплата на сайте через провайдера.
+   */
+  PAYMENT_MODE: z.enum(PAYMENT_MODES).default('onsite'),
   PAYMENT_PROVIDER: z.enum(['mock', 'yookassa']).default('mock'),
   YOOKASSA_SHOP_ID: z.string().optional(),
   YOOKASSA_SECRET_KEY: z.string().optional(),

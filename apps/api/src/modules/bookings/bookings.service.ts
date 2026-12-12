@@ -16,6 +16,7 @@ import {
 } from '@tennis/shared'
 import { EXPIRY_BATCH_SIZE, PAYMENT_REMINDER_MINUTES } from '../../config/booking.js'
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/AppError.js'
+import { env } from '../../config/env.js'
 import { logger } from '../../lib/logger.js'
 import type { Actor } from '../../types/actor.js'
 import { isOwnerOrAdmin } from '../../types/actor.js'
@@ -365,6 +366,19 @@ export const closeUnconfirmedBookings = (tx: repo.Tx, eventId: string, at: Date)
  * модуль вернёт деньги автоматически: бронь к тому времени уже оплачивать
  * не нужно.
  */
+/**
+ * При оплате на месте ждать онлайн-оплаты нечего: брони, оставшиеся
+ * `pending` с тех пор, как платили на сайте, получают «место закреплено».
+ * Режим меняется только перезапуском сервера, поэтому достаточно вызвать
+ * это один раз при старте. В режиме online ничего не делает.
+ */
+export const confirmPendingForOnsitePayment = async (): Promise<number> => {
+  if (env.PAYMENT_MODE !== 'onsite') return 0
+  const count = await repo.confirmAllPendingBookings()
+  if (count > 0) logger.info({ count }, 'Оплата на месте: брони, ждавшие оплаты, закреплены')
+  return count
+}
+
 export const confirmPendingBookingsOfFreeEvent = (tx: repo.Tx, eventId: string): Promise<number> =>
   repo.confirmPendingBookingsOfEvent(tx, eventId)
 

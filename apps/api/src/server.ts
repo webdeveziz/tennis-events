@@ -6,7 +6,11 @@ import { EXPIRY_SWEEP_INTERVAL_MS } from './config/booking.js'
 import { COMPLETE_SWEEP_INTERVAL_MS } from './config/events.js'
 import { EMAIL_SWEEP_INTERVAL_MS } from './config/notifications.js'
 import { startRecurringTask } from './lib/scheduler.js'
-import { expireOverdueBookings, remindUpcomingDeadlines } from './modules/bookings/index.js'
+import {
+  confirmPendingForOnsitePayment,
+  expireOverdueBookings,
+  remindUpcomingDeadlines,
+} from './modules/bookings/index.js'
 import { sendPendingEmails } from './modules/notifications/index.js'
 import { completeFinishedEvents } from './modules/events/index.js'
 
@@ -34,6 +38,11 @@ const start = async (): Promise<void> => {
     logger.error({ err: error }, 'Не удалось подключиться к базе. Проверь DATABASE_URL')
     process.exit(1)
   }
+
+  // Перешли на оплату на месте — брони, ждавшие онлайн-оплаты, закрепляются,
+  // иначе фоновая задача отменила бы их по сроку оплаты.
+  await confirmPendingForOnsitePayment()
+  logger.info(`Оплата участия: ${env.PAYMENT_MODE === 'onsite' ? 'на месте' : 'на сайте'}`)
 
   const app = createApp()
   const server = app.listen(env.PORT, () => {
