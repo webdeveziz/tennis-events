@@ -64,6 +64,22 @@ export const revokeRefreshToken = async (id: string): Promise<void> => {
   })
 }
 
+/**
+ * Забрать refresh-токен для ротации: отозвать его, ТОЛЬКО если он ещё жив.
+ *
+ * Проверка и отзыв — один UPDATE с условием, поэтому из двух одновременных
+ * запросов с одним токеном выиграет ровно один (true), второй получит false.
+ * Раньше было «прочитать → проверить → отозвать», и оба запроса успевали
+ * увидеть «не отозван» и оба получали новые токены.
+ */
+export const consumeRefreshToken = async (tokenHash: string): Promise<boolean> => {
+  const { count } = await prisma.refreshToken.updateMany({
+    where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
+    data: { revokedAt: new Date() },
+  })
+  return count === 1
+}
+
 /** Выход со всех устройств. */
 export const revokeAllUserTokens = async (userId: string): Promise<void> => {
   await prisma.refreshToken.updateMany({

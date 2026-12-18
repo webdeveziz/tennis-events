@@ -57,12 +57,21 @@ export class ApiSession {
     this.expiredListeners.forEach((listener) => listener())
   }
 
-  private async doRefresh(): Promise<AuthResponse | null> {
+  /**
+   * 409 — соседняя вкладка обновила сессию в то же мгновение, и наш
+   * refresh-токен уже заменён. Кука общая для всех вкладок, поэтому к
+   * повтору в ней уже новый токен: один раз ждём и повторяем.
+   */
+  private async doRefresh(retryOnConflict = true): Promise<AuthResponse | null> {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
       })
+      if (response.status === 409 && retryOnConflict) {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        return this.doRefresh(false)
+      }
       if (!response.ok) return null
 
       const body = (await response.json()) as AuthResponse

@@ -19,7 +19,7 @@
     "dev": "concurrently -n api,web -c cyan,magenta \"yarn dev:api\" \"yarn dev:web\"",
     "dev:api": "yarn workspace @tennis/api dev",
     "dev:web": "yarn workspace @tennis/web dev",
-    "build": "yarn workspace @tennis/shared build && yarn workspace @tennis/api build && yarn workspace @tennis/web build",
+    "build": "yarn workspace @tennis/api build && yarn workspace @tennis/web build",
     "tsc": "yarn workspaces run tsc",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,md}\"",

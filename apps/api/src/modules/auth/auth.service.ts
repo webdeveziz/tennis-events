@@ -212,11 +212,28 @@ export const login = async (input: LoginInput, userAgent?: string): Promise<Sess
  * новый. Это даёт обнаружение кражи — если отозванный токен предъявили
  * повторно, значит им владеет кто-то ещё, и все сессии пользователя
  * гасятся.
+ *
+ * Отзыв атомарный (consumeRefreshToken): из одновременных запросов с одним
+ * токеном новый получает ровно один. Токен, отозванный меньше
+ * REFRESH_REUSE_GRACE_MS назад, — почти наверняка соседняя вкладка, которая
+ * обновлялась в то же мгновение, а не вор: ей отвечаем 409 без нового токена,
+ * клиент повторяет запрос уже с новой кукой. Вор в этом окне тоже получает
+ * только 409.
  */
+const REFRESH_REUSE_GRACE_MS = 10_000
+
 export const refresh = async (rawToken: string, userAgent?: string): Promise<Session> => {
-  const stored = await repo.findRefreshToken(hashRefreshToken(rawToken))
+  const tokenHash = hashRefreshToken(rawToken)
+  const consumed = await repo.consumeRefreshToken(tokenHash)
+  const stored = await repo.findRefreshToken(tokenHash)
+
+  if (consumed && stored) return issueSession(stored.user, userAgent)
 
   if (!stored) throw new UnauthorizedError('Сессия не найдена, войдите заново')
+
+  if (stored.revokedAt && Date.now() - stored.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS) {
+    throw new ConflictError('Сессия уже обновлена, повторите запрос')
+  }
 
   if (stored.revokedAt) {
     logger.warn({ userId: stored.userId }, 'Повторное использование отозванного refresh-токена')
@@ -224,14 +241,7 @@ export const refresh = async (rawToken: string, userAgent?: string): Promise<Ses
     throw new UnauthorizedError('Сессия была завершена. Войдите заново')
   }
 
-  if (stored.expiresAt < new Date()) {
-    await repo.revokeRefreshToken(stored.id)
-    throw new UnauthorizedError('Сессия истекла, войдите заново')
-  }
-
-  await repo.revokeRefreshToken(stored.id)
-
-  return issueSession(stored.user, userAgent)
+  throw new UnauthorizedError('Сессия истекла, войдите заново')
 }
 
 /** Выход с текущего устройства. Чужой или неизвестный токен молча игнорируем. */
